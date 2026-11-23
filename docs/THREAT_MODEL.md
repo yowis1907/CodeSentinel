@@ -1,0 +1,154 @@
+# Threat Model
+
+> Version 0.1 — written in Phase 0, before implementation. Each phase that adds
+> a security-sensitive feature updates this document in the same pull request.
+> This is a self-assessment, not an independent review.
+
+## 1. Scope and method
+
+Scope: the CodeSentinel API, worker, database, broker, frontend and their
+communication with GitHub, OSV and an optional LLM provider.
+
+Method: data-flow based analysis with STRIDE categories
+(**S**poofing, **T**ampering, **R**epudiation, **I**nformation disclosure,
+**D**enial of service, **E**levation of privilege). Each threat has an ID that
+tests and code comments can reference.
+
+## 2. System and trust boundaries
+
+```mermaid
+flowchart LR
+    subgraph Internet
+        U[User browser]
+        ATT[Attacker]
+        GH[GitHub]
+        OSV[OSV API]
+        LLM[LLM provider]
+    end
+    subgraph TB1[Trust boundary: application]
+        API[FastAPI]
+        DB[(PostgreSQL)]
+        R[(Redis)]
+        subgraph TB2[Trust boundary: untrusted content processing]
+            W[Worker]
+            WS[/Scan workspace/]
+        end
+    end
+    U -->|TB-1| API
+    ATT -->|TB-1| API
+    API --> DB
+    API --> R --> W
+    W --> DB
+    GH -->|TB-3: repository content| W
+    W --> WS
+    OSV -->|TB-4| W
+    W -->|TB-5| LLM
+```
+
+| Boundary | Crossing | Data crossing it |
+|----------|----------|------------------|
+| TB-1 | Browser → API | Credentials, session cookie, repository URLs, filters |
+| TB-2 | API → worker | Scan job ID only |
+| TB-3 | GitHub → worker | Attacker-controlled archive and metadata |
+| TB-4 | OSV / PyPI → worker | Advisory and package metadata |
+| TB-5 | Worker → LLM | Redacted excerpts (opt-in); response is untrusted |
+
+## 3. Assets
+
+| ID | Asset | Why it matters |
+|----|-------|----------------|
+| A1 | User credentials and sessions | Account takeover |
+| A2 | Scan results of a user | May reveal weaknesses in their code |
+| A3 | Secrets detected in repositories | Directly usable by attackers |
+| A4 | Worker host and network position | Pivot to internal services (SSRF, RCE) |
+| A5 | Service availability | Scans and UI |
+| A6 | Integrity of findings and scores | Users rely on them for decisions |
+| A7 | Application secrets (DB password, API keys) | Full compromise |
+
+## 4. Threat actors
+
+| ID | Actor | Capability |
+|----|-------|------------|
+| TA1 | Anonymous internet user | Sends arbitrary HTTP requests |
+| TA2 | Authenticated user | Valid account, tries to reach other users' data |
+| TA3 | Malicious repository author | Controls every byte of a scanned repository |
+| TA4 | Compromised upstream | Malicious dependency, tool release or advisory data |
+| TA5 | Prompt attacker | Places instructions in code, comments or README |
+
+## 5. Threats and mitigations
+
+### Ingestion (TA3)
+
+| ID | STRIDE | Threat | Mitigation | Residual |
+|----|--------|--------|------------|----------|
+| T-ING-1 | E/I | **SSRF**: URL or redirect points to internal address or metadata service | URL parsed to owner/repo only; requests only to `api.github.com`; redirects only to `codeload.github.com` | Low |
+| T-ING-2 | T/E | **Path traversal** via `../` or absolute paths in archive | `tarfile` `filter="data"`; resolved paths must stay inside workspace | Low |
+| T-ING-3 | T/E | **Symlink/hardlink escape** to read or overwrite host files | Data filter rejects links outside the workspace; analyzers do not follow symlinks out of workspace | Low |
+| T-ING-4 | D | **Archive bomb** or huge repository | Size check via metadata; streaming byte cap; extracted size and file-count caps | Low |
+| T-ING-5 | D | Pathological file (giant line, deep nesting) hangs a parser | Per-file size cap; per-tool timeout; whole-job time limit | Medium |
+| T-ING-6 | E | **Code execution** through build/install scripts | Repository code is never installed, built, imported or run (ADR-0005) | Low |
+| T-ING-7 | E | Exploit of a bug in an analyzer's parser | Pinned, updated tool versions; non-root worker; resource limits; no app secrets in worker beyond DB/broker | Medium |
+| T-ING-8 | T | Malicious file names (control chars, very long) break UI or logs | Normalize and length-limit paths; escape on output; structured logging | Low |
+
+### Web application (TA1, TA2)
+
+| ID | STRIDE | Threat | Mitigation | Residual |
+|----|--------|--------|------------|----------|
+| T-WEB-1 | E/I | **IDOR**: access another user's scan or finding by ID | Ownership filter in repository layer; 404 for foreign resources; dedicated tests | Low |
+| T-WEB-2 | S | Credential stuffing / brute force | Argon2id; rate limit per IP and per account; generic error messages | Medium |
+| T-WEB-3 | S | Session theft via XSS | HttpOnly cookies; React escaping; CSP; no `dangerouslySetInnerHTML` | Low |
+| T-WEB-4 | T | **CSRF** on state-changing endpoints | SameSite=Lax + CSRF token on non-GET requests | Low |
+| T-WEB-5 | T | **SQL injection** | SQLAlchemy parameterized queries only; no string-built SQL | Low |
+| T-WEB-6 | I | **Stored XSS** via finding text, file names, repo description | All data rendered as text; CSP blocks inline script | Low |
+| T-WEB-7 | D | Scan request flooding | Per-user concurrent scan cap; rate limit on `POST /scans`; queue length cap | Medium |
+| T-WEB-8 | I | Account enumeration via registration/login responses | Uniform responses and timing where practical | Medium |
+| T-WEB-9 | R | User denies changing an issue status | Append-only `finding_status_history` and `audit_events` | Low |
+
+### Secrets handling (TA1, TA2, TA4)
+
+| ID | STRIDE | Threat | Mitigation | Residual |
+|----|--------|--------|------------|----------|
+| T-SEC-1 | I | Detected secret stored or displayed in full | Gitleaks `--redact`; secondary redaction before persistence; only hashes stored | Low |
+| T-SEC-2 | I | Secret written to logs or exception traces | Redaction filter in logging; scanner raw output never logged | Low |
+| T-SEC-3 | I | Secret sent to LLM provider | Secret-category findings excluded; redaction pass on every excerpt | Low |
+| T-SEC-4 | I | Secret included in exported reports | Reports built from redacted DB fields only; E2E test checks exports | Low |
+
+### AI (TA5)
+
+| ID | STRIDE | Threat | Mitigation | Residual |
+|----|--------|--------|------------|----------|
+| T-AI-1 | T | Prompt injection makes the model fabricate or hide findings | AI output separate from scanner findings; no score impact; labeled | **Medium** |
+| T-AI-2 | E | Injection triggers actions | Model has no tools and no execution capability | Low |
+| T-AI-3 | T | Malformed or oversized model output | Pydantic schema validation; length limits; drop on failure | Low |
+| T-AI-4 | I | Source code sent without consent | Opt-in per scan; minimal excerpts; documented data handling | Low |
+
+### Supply chain (TA4)
+
+| ID | STRIDE | Threat | Mitigation | Residual |
+|----|--------|--------|------------|----------|
+| T-SC-1 | T | Malicious dependency in CodeSentinel itself | Locked, hash-verified dependencies; Dependabot; OSV/pip-audit/npm audit in CI | Medium |
+| T-SC-2 | T | Compromised GitHub Action | Actions pinned to commit SHAs; least-privilege `permissions` | Low |
+| T-SC-3 | T | Compromised scanner binary or image | Pinned versions and image digests; checksums verified at build | Medium |
+| T-SC-4 | T | Malicious advisory or package metadata | Schema validation; length limits; rendered as text | Low |
+
+## 6. Assumptions
+
+- The host, Docker engine and PostgreSQL/Redis instances are not compromised.
+- TLS terminates at a trusted reverse proxy in deployment.
+- GitHub correctly reports repository visibility.
+- Scanner tools are not malicious at their pinned versions.
+
+## 7. Residual risks accepted for the MVP
+
+- Analyzer parser vulnerabilities (T-ING-7): mitigated by isolation and
+  updates, not eliminated. A future ADR may move analyzers into a separate
+  network-less sandbox container.
+- Prompt injection (T-AI-1) cannot be fully prevented; its impact is limited by
+  design.
+- Static analysis has false negatives; a clean result is not proof of security.
+
+## 8. Review triggers
+
+Update this document when adding: private repository access, GitHub App
+webhooks, PR comments, new analyzers, new external services, or any change to
+authentication.
