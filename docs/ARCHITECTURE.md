@@ -1,0 +1,155 @@
+# Architecture
+
+> Status: design for Phase 1+. Sections describe planned behavior until the
+> corresponding phase is implemented. Decisions are recorded in [adr/](adr/).
+
+## 1. Overview
+
+CodeSentinel is a modular monolith ([ADR-0001](adr/0001-modular-monolith.md)).
+One Python codebase runs as two processes: the **API** (FastAPI) and the
+**worker** (Celery). PostgreSQL holds all persistent state; Redis is the
+message broker.
+
+```mermaid
+flowchart LR
+    U[Browser<br/>React SPA] -- HTTPS + session cookie --> API[FastAPI API]
+    API -- SQL --> DB[(PostgreSQL)]
+    API -- enqueue job ID --> R[(Redis broker)]
+    R --> W[Celery worker]
+    W -- SQL --> DB
+    W -- metadata, tarball --> GH[GitHub API / codeload]
+    W -- advisories --> OSV[OSV API]
+    W -. opt-in, redacted .-> LLM[LLM provider]
+```
+
+## 2. Components
+
+| Component | Responsibility | Trust level |
+|-----------|----------------|-------------|
+| React SPA | UI; no secrets; talks only to the API | Untrusted client |
+| FastAPI API | Auth, validation, authorization, enqueueing, reads | Trusted |
+| PostgreSQL | Persistent state, integrity constraints | Trusted |
+| Redis | Message broker, rate-limit counters | Trusted, no persistent data |
+| Celery worker | Ingestion, analyzers, scoring, persistence | Trusted code processing untrusted data |
+| External tools | Bandit, Gitleaks, Ruff, OSV-Scanner (subprocesses) | Pinned third-party binaries |
+
+## 3. Backend module layout
+
+```
+backend/app/
+├── api/            # Routers: HTTP in/out only, no business logic
+├── core/           # Settings, security primitives, logging, errors
+├── models/         # SQLAlchemy ORM models
+├── schemas/        # Pydantic request/response models
+├── repositories/   # Data access; ownership filters enforced here
+├── services/       # Use cases (start scan, change issue status, ...)
+├── ingestion/      # URL parsing, GitHub client, safe download/extract
+├── analyzers/      # One adapter per tool -> NormalizedFinding
+├── scoring/        # Risk score model
+├── reporting/      # JSON and SARIF exporters
+├── workers/        # Celery app and task orchestration
+└── main.py
+```
+
+Dependency rule: `api → services → repositories → models`. Analyzers depend
+only on the normalized finding schema, never on the database.
+
+## 4. Scan lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> queued: POST /scans
+    queued --> running: worker picks up
+    running --> completed: all analyzers succeeded
+    running --> partial: some analyzers failed
+    running --> failed: ingestion error / limit / timeout
+    queued --> cancelled: user cancels
+    completed --> [*]
+    partial --> [*]
+    failed --> [*]
+    cancelled --> [*]
+```
+
+## 5. Analysis pipeline
+
+```mermaid
+flowchart TD
+    A[Validate URL<br/>owner + repo only] --> B[GitHub metadata<br/>pin commit SHA, check limits]
+    B --> C[Create scan_jobs row<br/>partial unique index blocks duplicates]
+    C --> D[Worker: stream tarball<br/>host allowlist, byte cap]
+    D --> E[Safe extract<br/>tarfile data filter, file and size caps]
+    E --> F[Inventory<br/>languages, skipped dirs, coverage]
+    F --> G[Run analyzers<br/>subprocess, arg list, timeout]
+    G --> H[Normalize -> redact -> fingerprint -> dedupe]
+    H --> I[Enrich<br/>OSV fixed versions]
+    I --> J{AI opt-in?}
+    J -- yes --> K[AI suggestions<br/>redacted, schema-validated]
+    J -- no --> L
+    K --> L[Score]
+    L --> M[Persist in one transaction]
+    M --> N[Delete workspace - always]
+```
+
+Each analyzer runs independently. A failing analyzer marks the scan `partial`
+and is listed in coverage; it never silently disappears.
+
+## 6. Normalized finding model
+
+All analyzers emit the same structure:
+
+| Field | Notes |
+|-------|-------|
+| `category` | `security`, `secret`, `dependency`, `quality`, `license` |
+| `source` | `scanner` or `ai` |
+| `tool`, `rule_id` | e.g. `bandit`, `B602` |
+| `severity` | `critical`, `high`, `medium`, `low`, `info` |
+| `confidence` | `high`, `medium`, `low` |
+| `title`, `description`, `remediation` | |
+| `file_path`, `line_start`, `line_end` | Relative to repository root |
+| `evidence_redacted` | Code excerpt with secrets masked |
+| `cwe` | e.g. `CWE-78`, when known |
+| `fingerprint` | Stable identity across scans (below) |
+
+**Fingerprint:** `sha256(tool | rule_id | file_path | normalized_snippet)`.
+Line numbers are excluded because unrelated edits move them. For secrets the
+snippet is replaced by a hash of the secret, so the fingerprint is stable
+without storing the value.
+
+**Occurrences vs. tracked issues:** a `finding` is one occurrence in one scan.
+A `tracked_issue` is the long-lived identity (per user, repository and
+fingerprint) that carries status such as *false positive*. See
+[DATABASE_DESIGN.md](DATABASE_DESIGN.md).
+
+## 7. Risk scoring (summary)
+
+Scores range from 0 (lowest risk) to 100 (highest risk).
+
+- Penalty per finding: `w(severity) × c(confidence)` with
+  `w = {critical: 10, high: 5, medium: 2, low: 0.5, info: 0}` and
+  `c = {high: 1.0, medium: 0.6, low: 0.3}`.
+- Category risk: `R = 100 × (1 − e^(−P/λ))`, where `P` is the category's total
+  penalty and `λ` a scale constant (initially 25).
+- Overall risk: weighted sum of categories (security 0.35, secrets 0.25,
+  dependencies 0.25, quality 0.15), with a floor of 70 when any verified
+  `critical` finding exists.
+- AI suggestions never affect the score.
+- Coverage does not change the number; it determines the displayed state
+  (*no issues*, *no issues in analyzed files*, *analysis incomplete*).
+
+Constants are provisional and will be calibrated and recorded in an ADR in
+Phase 5.
+
+## 8. External communication
+
+| Destination | Purpose | Notes |
+|-------------|---------|-------|
+| `api.github.com` | Metadata, tarball endpoint | Optional token for rate limits; read-only |
+| `codeload.github.com` | Tarball download (redirect target) | Only allowed redirect host |
+| `api.osv.dev` | Vulnerability data | Package names and versions only |
+| LLM provider | Opt-in explanations | Redacted excerpts only, never secrets |
+
+## 9. Deployment
+
+Docker Compose runs `api`, `worker`, `postgres`, `redis` and the built
+frontend. Containers run as non-root with resource limits. Details follow in
+`DEPLOYMENT.md` (Phase 9).

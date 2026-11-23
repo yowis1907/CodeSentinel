@@ -40,8 +40,17 @@ separately. A clean scan does not prove that a repository is secure.
 ## Architecture
 
 Modular monolith: FastAPI backend, PostgreSQL, Celery workers with Redis,
-React + TypeScript frontend. See [docs/adr](docs/adr) for the decisions behind
-the design. Further architecture documents are added during Phase 0.
+React + TypeScript frontend.
+
+| Document | Content |
+|----------|---------|
+| [Requirements](docs/REQUIREMENTS.md) | Functional and non-functional requirements, MVP scope |
+| [Architecture](docs/ARCHITECTURE.md) | Components, analysis pipeline, finding model, scoring |
+| [Database design](docs/DATABASE_DESIGN.md) | Schema, constraints, ownership rules |
+| [Threat model](docs/THREAT_MODEL.md) | Assets, actors, threats and mitigations |
+| [Security architecture](docs/SECURITY_ARCHITECTURE.md) | Security controls |
+| [Limitations](docs/LIMITATIONS.md) | What CodeSentinel does not do |
+| [ADRs](docs/adr/README.md) | Architecture decisions |
 
 ## Roadmap
 
