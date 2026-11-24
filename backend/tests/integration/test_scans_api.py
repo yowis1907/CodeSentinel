@@ -205,3 +205,7 @@ def test_report_of_unfinished_scan_is_a_conflict(client: TestClient) -> None:
     assert response.status_code == 409
     assert response.json()["detail"] == "scan_not_finished"
     assert client.get(f"/api/v1/scans/{uuid.uuid4()}/report").status_code == 404
+    sarif = client.get(f"/api/v1/scans/{scan_id}/sarif")
+    assert sarif.status_code == 409
+    assert sarif.json() == {"detail": "scan_not_finished"}
+    assert client.get("/api/v1/scans/invalid/sarif").status_code == 422

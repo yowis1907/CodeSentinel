@@ -70,7 +70,8 @@ Requires session and CSRF header.
 ```
 Only `https://github.com/<owner>/<repo>` (optionally with `.git` or a trailing
 slash) is accepted. The optional `commit_sha` field pins a specific public
-commit (40 lowercase hexadecimal characters). If omitted, the current
+commit (40 lowercase hexadecimal characters) at a branch tip of the named
+repository or in its default branch history. If omitted, the current
 commit of the default branch is pinned.
 `ai_review` (default `false`) opts this scan into the AI review: short,
 redacted excerpts of flagged code are sent to the AI provider (ADR-0014).
@@ -78,7 +79,8 @@ redacted excerpts of flagged code are sent to the AI provider (ADR-0014).
 - `202` → scan object (status `queued`)
 - `409 {"detail": "scan_already_active"}` — same user, repository and commit
 - `422 {"detail": "<code>"}` — `invalid_url`, `repository_not_found`,
-  `repository_not_public`, `repository_too_large`, `ai_review_unavailable`
+  `repository_not_public`, `repository_too_large`, `commit_not_reachable`,
+  `ai_review_unavailable`
   (no AI provider configured on the server)
 - `429` — `too_many_active_scans` (default 2) or rate limited (AI-enabled scans
   have an extra limit, default 10 per user per day)
@@ -192,8 +194,7 @@ Sorted by severity, then file and line.
 ```
 `evidence` is always redacted; secret findings never contain the value.
 `details.occurrences` counts identical findings merged into this one.
-`status` comes from the tracked issue and survives later scans (`open` until
-finding management arrives in Phase 7).
+`status` is the tracked issue's current state and starts as `open`.
 
 Dependency findings (`tool: "osv-scanner"`, `category: "dependency"`) use the
 advisory ID as `rule_id` (GHSA preferred), `file_path` is the manifest or
@@ -316,21 +317,50 @@ for repeated downloads of the same scan.
 ### `PATCH /scans/{id}/findings/{finding_id}`
 
 Send `{"status":"false_positive","reason":"Reviewed fixture"}` with
-`X-CSRF-Token`. Status can be `open`, `resolved`, `false_positive`, or
-`accepted_risk`. The trimmed reason must contain 1–500 characters. The
-response is the updated finding. A foreign or mismatched ID returns `404`.
+`Content-Type: application/json`, a session cookie, and `X-CSRF-Token`
+matching the session's `cs_csrf` cookie. Status can be `open`, `resolved`,
+`false_positive`, or `accepted_risk`. The trimmed reason must contain
+1–500 characters.
+
+| Status | Response |
+|---|---|
+| `200` | Updated finding, same object as the finding detail GET. |
+| `401` | Missing or invalid session. |
+| `403` | Missing or invalid CSRF token. |
+| `404` | Missing, foreign, or mismatched scan/finding pair. |
+| `422` | Invalid UUID, missing body fields, unknown status, or invalid reason. |
+
 Actual changes store the redacted reason and status history in one
-transaction. The status applies to the tracked issue across scans. Stored
-risk scores remain snapshots, and new scans use the current status.
+transaction. The status applies to the tracked issue across scans. A
+resolved issue seen again in a different scan reopens before scoring and
+records the scan and its owner in history. False positives and accepted
+risks stay dismissed. Stored risk scores remain snapshots.
+
+### `GET /scans/{id}/findings/{finding_id}/history`
+
+Requires a session cookie. Returns the tracked issue's history across scans,
+newest first. An issue with no changes returns `[]`.
+Use `limit` (1–100, default 20) and `offset` (default 0) to page results.
+Each item contains `id`, `old_status`, `new_status`, redacted `reason`,
+and `created_at`. A missing session returns `401`, a missing, foreign, or
+mismatched scan/finding pair returns `404`, and invalid parameters return `422`.
 
 ### `GET /scans/{id}/sarif`
 
+Requires a session cookie, a scan UUID in the path, and no body.
 Downloads a SARIF 2.1.0 attachment for a completed or partial scan. The
 report records the scanned commit and coverage status. Only open scanner
 findings appear, with relative file URIs and stable
-fingerprints. Evidence and AI output are omitted. The endpoint returns
-`404` for scans outside the caller's account and `409` for scans without
-finished results. See [GitHub code scanning](GITHUB_CODE_SCANNING.md).
+fingerprints. Evidence and AI output are omitted. See
+[GitHub code scanning](GITHUB_CODE_SCANNING.md).
+
+| Status | Response |
+|---|---|
+| `200` | SARIF object with `$schema`, `version` and `runs`. Content type `application/sarif+json`, attachment `codesentinel-<scan UUID>.sarif`. |
+| `401` | Missing or invalid session. |
+| `404` | Missing or foreign scan. |
+| `409` | No finished results. Body is `{"detail":"scan_not_finished"}`. |
+| `422` | Invalid scan UUID. |
 
 ## Example (curl)
 

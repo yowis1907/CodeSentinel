@@ -239,11 +239,13 @@ def test_finding_status_and_sarif(
     finding = client.get(f"{base}/findings").json()["items"][0]
     path = f"{base}/findings/{finding['id']}"
     body = {"status": "false_positive", "reason": "Reviewed fixture"}
+    assert client.get(f"{path}/history").json() == []
     assert client.patch(path, json=body).status_code == 403
     with TestClient(app, base_url="https://testserver") as bob:
         csrf = signup_and_login(bob, "bob@example.com")
         assert bob.patch(path, json=body, headers={"X-CSRF-Token": csrf}).status_code == 404
         assert bob.get(f"{base}/sarif").status_code == 404
+        assert bob.get(f"{path}/history").status_code == 404
 
     csrf = client.cookies["cs_csrf"]
     headers = {"X-CSRF-Token": csrf}
@@ -271,3 +273,17 @@ def test_finding_status_and_sarif(
         ("false_positive", "open", "Reviewed fixture"),
     }
     assert len(history) == 2
+    response = client.get(f"{path}/history")
+    assert response.status_code == 200
+    entries = response.json()
+    assert [(e["old_status"], e["new_status"], e["reason"]) for e in entries] == [
+        ("false_positive", "open", "Reviewed fixture"),
+        ("open", "false_positive", "Reviewed fixture"),
+    ]
+    assert entries[0]["created_at"]
+    assert client.get(f"{path}/history?limit=1&offset=1").json() == entries[1:]
+    assert client.get(f"{path}/history?limit=101").status_code == 422
+    assert (
+        client.get(f"/api/v1/scans/{uuid.uuid4()}/findings/{finding['id']}/history").status_code
+        == 404
+    )

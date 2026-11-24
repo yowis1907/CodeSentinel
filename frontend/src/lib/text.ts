@@ -54,6 +54,7 @@ export const STATUS_LABEL: Record<string, string> = {
 const ERRORS: Record<string, string> = {
   invalid_url: "Enter a GitHub repository URL like https://github.com/owner/name.",
   repository_not_found: "That repository does not exist or is not public.",
+  commit_not_reachable: "That commit must be on the default branch or at a branch tip in this repository.",
   repository_not_public: "Only public repositories can be scanned.",
   repository_too_large: "That repository is larger than the scan limit.",
   scan_already_active: "This commit is already being scanned.",

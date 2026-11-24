@@ -143,10 +143,10 @@ Indexes: `(scan_job_id, severity)`, `(scan_job_id, category)`,
 per issue per scan (deduplication). `CHECK` constraints restrict `category`,
 `severity`, `confidence` and `source` to their enumerations.
 
-Tracked issues are upserted with `INSERT ... ON CONFLICT (user_id,
-repository_id, fingerprint) DO UPDATE SET last_seen_scan_id = ...`, so an
-existing status is never overwritten by a re-scan. Fingerprint definition:
-ADR-0011.
+The upsert locks tracked issues by owner, repository and fingerprint.
+A finding seen again in a different scan reopens a resolved issue and adds
+a history row before scoring. False positive and accepted risk decisions
+persist. Fingerprint definition: ADR-0011.
 
 ### finding_status_history (append-only)
 | Column | Type |

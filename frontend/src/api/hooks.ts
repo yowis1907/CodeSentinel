@@ -7,6 +7,7 @@ import type {
   Dependency,
   Finding,
   FindingPage,
+  FindingStatusHistoryEntry,
   Page,
   Scan,
   User,
@@ -111,6 +112,15 @@ export function useFindings(scanId: string, filters: FindingQuery, enabled: bool
   });
 }
 
+export function useFindingHistory(scanId: string, findingId: string) {
+  return useQuery({
+    queryKey: ["finding-history", scanId, findingId],
+    queryFn: () => api<FindingStatusHistoryEntry[]>(
+      `/scans/${encodeURIComponent(scanId)}/findings/${encodeURIComponent(findingId)}/history`,
+    ),
+  });
+}
+
 export function useUpdateFinding(scanId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -119,7 +129,12 @@ export function useUpdateFinding(scanId: string) {
         method: "PATCH",
         body: { status, reason },
       }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["findings"] }),
+    onSuccess: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["findings"] }),
+        client.invalidateQueries({ queryKey: ["finding-history"] }),
+      ]);
+    },
   });
 }
 

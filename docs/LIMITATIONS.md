@@ -79,22 +79,22 @@ fix is implemented and tested.
 
 ## Web interface (Phase 6)
 
-- No finding management (false positive, accepted risk) in the UI yet; the
-  data model supports it (Phase 7).
 - Progress updates by polling every 2 seconds, not push.
 - The UI needs JavaScript; there is no server-rendered fallback.
 - Accessibility was checked with axe in tests (without colour contrast) and by
   hand in one browser; no screen-reader testing has been done yet.
 - End-to-end browser tests (Playwright) are planned for Phase 8; the browser
   checks so far were manual.
-- The GitHub Actions workflows (including the frontend job and the compose
-  smoke test) have not run yet because the repository has no remote.
 
 ## Scope
 
 - Public GitHub repositories only.
+- Exact commit scans require a branch tip or a commit in the default branch
+  history of the named repository. For a fork PR, use the fork's public URL
+  and its branch tip. GitHub-generated PR merge commits may be rejected.
 - JSON and SARIF exports are available. PDF is deferred.
-- Finding status changes carry across scans. Stored risk scores are snapshots.
+- Resolved findings reopen when found again and count in the new scan.
+  False positives and accepted risks persist. Stored risk scores are snapshots.
 - The GitHub Actions upload step needs a caller-supplied SARIF file for the
   checked-out commit. It does not start scans or fetch reports.
 

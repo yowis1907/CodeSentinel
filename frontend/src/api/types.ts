@@ -111,6 +111,14 @@ export interface Finding {
   created_at: string;
 }
 
+export interface FindingStatusHistoryEntry {
+  id: string;
+  old_status: string;
+  new_status: string;
+  reason: string;
+  created_at: string;
+}
+
 export interface FindingPage extends Page<Finding> {
   counts: { severity: Partial<Record<Severity, number>>; category: Partial<Record<Category, number>> };
 }

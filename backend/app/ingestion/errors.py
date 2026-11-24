@@ -20,6 +20,10 @@ class RepositoryNotFoundError(IngestionError):
     code = "repository_not_found"
 
 
+class CommitNotReachableError(IngestionError):
+    code = "commit_not_reachable"
+
+
 class RepositoryNotAllowedError(IngestionError):
     code = "repository_not_public"
 

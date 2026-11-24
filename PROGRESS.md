@@ -27,15 +27,21 @@ Implemented phases of the roadmap (README → Roadmap):
 - **Phase 5:** risk scoring (ADR-0013); opt-in Claude AI review (ADR-0007, ADR-0014).
 - **Phase 6:** React web UI (ADR-0015); nginx `web` service on `127.0.0.1:8080`; `GET /scans/{id}/report`.
 - **Phase 7:** finding status updates and history, SARIF, exact commit scans, and a GitHub Actions upload step.
+- **Phase 7 review:** resolved findings reopen on recurrence before scoring,
+  owner-only history is available in the API and UI, and exact SHAs require
+  repository branch evidence. Compose smoke separates health and process
+  checks, and CodeQL can read workflow run metadata. See ADR-0016.
 
-Last verified (2026-11-25, Phase 7): backend 318 tests passed, frontend 28
-tests passed, and lint, types and build were clean.
+Last verified (2026-11-25, Phase 7 review): backend 323 tests passed,
+frontend 28 passed, and lint, format, type checks and build passed. Compose
+2.38.2 reproduced the old smoke failure and passed the split checks.
 
 ## Next
 
-- Verify GitHub Actions and the SARIF upload on the private
-  `yowis1907/CodeSentinel` repository.
-- **Phase 8:** hardening; Playwright end-to-end tests; `SECURITY_AUDIT.md` (self-review); load tests.
+- **Phase 8:** hardening, Playwright end-to-end tests, a security self-review
+  and load tests. Start after the user's go-ahead.
+- Verify a live SARIF upload when GitHub code scanning is available.
+  See [GitHub code scanning](docs/GITHUB_CODE_SCANNING.md).
 - **Phase 9:** release; `DEPLOYMENT.md`.
 
 ## Decisions (why)
@@ -69,5 +75,5 @@ tests passed, and lint, types and build were clean.
 
 ## Last update
 
-2026-11-25, GPT (Codex): Phase 7 merged. Private GitHub origin configured and
-`main` pushed.
+2026-11-25, GPT (Codex): Phase 7 review fixes recorded. The private origin
+is `yowis1907/CodeSentinel`.

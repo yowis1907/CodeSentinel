@@ -7,8 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Reopen resolved findings when they recur. Restore them to risk scoring and
+  SARIF and record the transition in history.
+- Require evidence that an exact commit belongs to the named repository.
+- Wait for healthy Compose services separately from Celery processes and check
+  the migration exit code.
+- Grant CodeQL read access to Actions run metadata.
+- Update API and limitations documentation for Phase 7.
+
 ### Added
 
+- Owner-only finding status history in the API and finding detail sheet.
 - Finding status updates with required reasons and append-only history.
 - SARIF 2.1.0 downloads and a GitHub Actions upload step with commit validation.
 - Optional exact commit SHA when starting a scan, including for pull request reports.

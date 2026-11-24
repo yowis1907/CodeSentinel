@@ -77,6 +77,7 @@ export const handlers = [
   http.get(`${API}/scans`, () => HttpResponse.json({ items: [scan()], total: 1, limit: 20, offset: 0 })),
   http.get(`${API}/scans/:id`, () => HttpResponse.json(scan())),
   http.get(`${API}/scans/:id/findings`, () => HttpResponse.json(findingPage())),
+  http.get(`${API}/scans/:id/findings/:findingId/history`, () => HttpResponse.json([])),
   http.get(`${API}/scans/:id/dependencies`, () =>
     HttpResponse.json({ items: [], total: 0, limit: 100, offset: 0 }),
   ),

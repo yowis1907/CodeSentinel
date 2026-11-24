@@ -122,7 +122,20 @@ jobs:
         run: |
           sed "s/change-me-to-a-long-random-value/$(openssl rand -hex 24)/" .env.example > .env
       - name: Build and start
-        run: docker compose up -d --build --wait --wait-timeout 300
+        run: |
+          set -euo pipefail
+          # Only wait for services with health checks and their migration dependency.
+          docker compose up -d --build --wait --wait-timeout 300 api web
+          migrate_id="$(docker compose ps --all --quiet migrate)"
+          test -n "$migrate_id"
+          test "$(docker inspect --format '{{.State.Status}} {{.State.ExitCode}}' "$migrate_id")" = "exited 0"
+          # These services disable the inherited HTTP health check.
+          docker compose up -d --no-build --no-deps worker beat
+          for service in worker beat; do
+            service_id="$(docker compose ps --quiet "$service")"
+            test -n "$service_id"
+            test "$(docker inspect --format '{{.State.Running}}' "$service_id")" = true
+          done
       - name: Check web, deep links and API behind the proxy
         run: |
           set -euo pipefail

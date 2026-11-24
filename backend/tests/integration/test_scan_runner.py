@@ -17,9 +17,10 @@ from app.core.config import Settings
 from app.db.base import utcnow
 from app.ingestion.github import GitHubClient, RepoMetadata
 from app.models.ai_review import AiReview
-from app.models.finding import Finding, TrackedIssue
+from app.models.finding import Finding, FindingStatusHistory, TrackedIssue
 from app.models.scan_job import ScanJob, ScanStatus
 from app.models.user import User
+from app.reporting.sarif import build_sarif
 from app.repositories import repos as repo_repo
 from app.repositories import scans as scan_repo
 from app.services import scan_runner
@@ -160,13 +161,14 @@ def test_failed_analyzer_makes_scan_partial_but_keeps_other_results(
     assert db_session.scalars(select(Finding).where(Finding.scan_job_id == job.id)).all()
 
 
-def test_tracked_issue_status_survives_a_rescan(
-    db_session: Session, job: ScanJob, fake_github: FakeGitHub, settings: Settings
+@pytest.mark.parametrize("status", ["resolved", "false_positive", "accepted_risk"])
+def test_tracked_issue_status_on_rescan(
+    db_session: Session, job: ScanJob, fake_github: FakeGitHub, settings: Settings, status: str
 ) -> None:
     analyzer = StaticAnalyzer("alpha", [nf("R1")])
     run(db_session, job, fake_github, settings, analyzers=[analyzer])
     issue = db_session.scalars(select(TrackedIssue)).one()
-    issue.status, issue.status_reason = "false_positive", "test fixture"
+    issue.status, issue.status_reason = status, "test fixture"
     db_session.commit()
 
     second = scan_repo.create(
@@ -179,10 +181,24 @@ def test_tracked_issue_status_survives_a_rescan(
     db_session.expire_all()  # the upsert is a Core statement; reload ORM objects
     issues = db_session.scalars(select(TrackedIssue)).all()
     assert len(issues) == 1
-    assert issues[0].status == "false_positive"
+    assert issues[0].status == ("open" if status == "resolved" else status)
     assert issues[0].first_seen_scan_id == job.id
     assert issues[0].last_seen_scan_id == second.id
     assert len(db_session.scalars(select(Finding)).all()) == 2
+    history = db_session.scalars(select(FindingStatusHistory)).all()
+    results = build_sarif(db_session, second)["runs"][0]["results"]
+    if status == "resolved":
+        entry = history[0]
+        assert len(history) == 1
+        assert entry.tracked_issue_id == issue.id and entry.actor_user_id == job.user_id
+        assert (entry.old_status, entry.new_status) == ("resolved", "open")
+        assert entry.reason == f"Reappeared in scan {second.id}"
+        assert len(results) == 1 and results[0]["ruleId"] == "static/R1"
+        assert second.risk_score == job.risk_score and second.risk_score > 0
+    else:
+        assert not history
+        assert not results
+        assert second.risk_score == 0
 
 
 def test_malicious_archive_fails_scan_safely(

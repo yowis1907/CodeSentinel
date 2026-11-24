@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef } from "react";
 
-import { useUpdateFinding } from "../api/hooks";
+import { useFindingHistory, useUpdateFinding } from "../api/hooks";
 import type { Finding } from "../api/types";
-import { CATEGORY_LABEL } from "../lib/text";
+import { CATEGORY_LABEL, formatDate } from "../lib/text";
 import { SeverityBadge } from "./SeverityBadge";
 
 function safeExternalUrl(value: unknown): string | null {
@@ -118,10 +118,34 @@ export function FindingSheet({ scanId, finding, onClose, onUpdate }: {
             </section>
             <StatusForm key={`${finding.id}/${finding.status}`} scanId={scanId} finding={finding}
               onUpdate={onUpdate} />
+            <StatusHistory scanId={scanId} findingId={finding.id} />
           </div>
         </div>
       )}
     </dialog>
+  );
+}
+
+function StatusHistory({ scanId, findingId }: { scanId: string; findingId: string }) {
+  const history = useFindingHistory(scanId, findingId);
+  return (
+    <section className="space-y-2 border-t border-rule pt-4" aria-label="Status history">
+      <h3 className="font-medium">Status history</h3>
+      {history.isPending && <p role="status">Loading status history…</p>}
+      {history.isError && <p role="alert">Could not load status history.</p>}
+      {history.data?.length === 0 && <p className="text-muted">No status changes yet.</p>}
+      {!!history.data?.length && (
+        <ol className="space-y-2">
+          {history.data.map((entry) => (
+            <li key={entry.id}>
+              <time dateTime={entry.created_at} className="text-xs text-muted">{formatDate(entry.created_at)}</time>
+              <p>{entry.old_status.replaceAll("_", " ")} → {entry.new_status.replaceAll("_", " ")}</p>
+              <p className="break-words text-muted">{entry.reason}</p>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
   );
 }
 
