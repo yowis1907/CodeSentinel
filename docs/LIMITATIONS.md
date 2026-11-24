@@ -93,7 +93,10 @@ fix is implemented and tested.
 ## Scope
 
 - Public GitHub repositories only.
-- No PDF reports in the MVP. JSON is available; SARIF follows in Phase 7.
+- JSON and SARIF exports are available. PDF is deferred.
+- Finding status changes carry across scans. Stored risk scores are snapshots.
+- The GitHub Actions upload step needs a caller-supplied SARIF file for the
+  checked-out commit. It does not start scans or fetch reports.
 
 ## Risk score (Phase 5)
 

@@ -23,6 +23,7 @@ def _in(column: str, values: type) -> str:
 
 
 ISSUE_STATUSES = ("open", "resolved", "false_positive", "accepted_risk")
+_ISSUE_STATUS_VALUES = ", ".join(repr(value) for value in ISSUE_STATUSES)
 
 
 class TrackedIssue(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -52,7 +53,7 @@ class TrackedIssue(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("user_id", "repository_id", "fingerprint"),
         CheckConstraint(
-            "status IN (" + ", ".join(f"'{s}'" for s in ISSUE_STATUSES) + ")",
+            f"status IN ({_ISSUE_STATUS_VALUES})",
             name="status_valid",
         ),
     )
@@ -96,4 +97,21 @@ class Finding(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
         CheckConstraint(_in("severity", Severity), name="severity_valid"),
         CheckConstraint(_in("confidence", Confidence), name="confidence_valid"),
         CheckConstraint(_in("source", Source), name="source_valid"),
+    )
+
+
+class FindingStatusHistory(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
+    __tablename__ = "finding_status_history"
+
+    tracked_issue_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tracked_issues.id", ondelete="CASCADE"), index=True
+    )
+    actor_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    old_status: Mapped[str] = mapped_column(String(20))
+    new_status: Mapped[str] = mapped_column(String(20))
+    reason: Mapped[str] = mapped_column(Text)
+
+    __table_args__ = (
+        CheckConstraint(f"old_status IN ({_ISSUE_STATUS_VALUES})", name="old_status_valid"),
+        CheckConstraint(f"new_status IN ({_ISSUE_STATUS_VALUES})", name="new_status_valid"),
     )

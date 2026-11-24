@@ -2,13 +2,38 @@
 
 from collections import Counter
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy.orm import Session
 
 from app.analyzers.base import merge_duplicates
 from app.analyzers.models import AnalyzerResult, NormalizedFinding
+from app.analyzers.redaction import redact_text
+from app.models.finding import Finding
 from app.models.scan_job import ScanJob
 from app.repositories import findings as finding_repo
+
+
+def update_status(
+    db: Session,
+    *,
+    user_id: UUID,
+    scan_id: UUID,
+    finding_id: UUID,
+    status: str,
+    reason: str,
+) -> Finding | None:
+    finding = finding_repo.update_status(
+        db,
+        user_id=user_id,
+        scan_id=scan_id,
+        finding_id=finding_id,
+        status=status,
+        reason=redact_text(reason),
+    )
+    if finding is not None:
+        db.commit()
+    return finding
 
 
 def deduplicate(results: list[AnalyzerResult]) -> dict[str, NormalizedFinding]:

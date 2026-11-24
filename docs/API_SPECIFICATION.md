@@ -69,7 +69,9 @@ Requires session and CSRF header.
 { "repository_url": "https://github.com/octocat/Hello-World", "ai_review": false }
 ```
 Only `https://github.com/<owner>/<repo>` (optionally with `.git` or a trailing
-slash) is accepted. The default branch's current commit is pinned.
+slash) is accepted. The optional `commit_sha` field pins a specific public
+commit (40 lowercase hexadecimal characters). If omitted, the current
+commit of the default branch is pinned.
 `ai_review` (default `false`) opts this scan into the AI review: short,
 redacted excerpts of flagged code are sent to the AI provider (ADR-0014).
 
@@ -310,6 +312,25 @@ file, line), `dependencies` (with advisories), `ai_review` (labelled, or
 `null`) and `limitations`. Built only from stored, redacted data; text fields
 get an extra redaction pass. Apart from `generated_at` the body is identical
 for repeated downloads of the same scan.
+
+### `PATCH /scans/{id}/findings/{finding_id}`
+
+Send `{"status":"false_positive","reason":"Reviewed fixture"}` with
+`X-CSRF-Token`. Status can be `open`, `resolved`, `false_positive`, or
+`accepted_risk`. The trimmed reason must contain 1–500 characters. The
+response is the updated finding. A foreign or mismatched ID returns `404`.
+Actual changes store the redacted reason and status history in one
+transaction. The status applies to the tracked issue across scans. Stored
+risk scores remain snapshots, and new scans use the current status.
+
+### `GET /scans/{id}/sarif`
+
+Downloads a SARIF 2.1.0 attachment for a completed or partial scan. The
+report records the scanned commit and coverage status. Only open scanner
+findings appear, with relative file URIs and stable
+fingerprints. Evidence and AI output are omitted. The endpoint returns
+`404` for scans outside the caller's account and `409` for scans without
+finished results. See [GitHub code scanning](GITHUB_CODE_SCANNING.md).
 
 ## Example (curl)
 

@@ -5,6 +5,7 @@ import { clearSessionExpired } from "./session";
 import type {
   AiReview,
   Dependency,
+  Finding,
   FindingPage,
   Page,
   Scan,
@@ -68,7 +69,7 @@ export function useScans(offset: number, limit = 20) {
 export function useCreateScan() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: { repository_url: string; ai_review: boolean }) =>
+    mutationFn: (body: { repository_url: string; ai_review: boolean; commit_sha?: string }) =>
       api<Scan>("/scans", { method: "POST", body }),
     onSuccess: () => client.invalidateQueries({ queryKey: ["scans"] }),
   });
@@ -107,6 +108,18 @@ export function useFindings(scanId: string, filters: FindingQuery, enabled: bool
       ),
     enabled,
     placeholderData: keepPreviousData,
+  });
+}
+
+export function useUpdateFinding(scanId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, status, reason }: { id: string; status: string; reason: string }) =>
+      api<Finding>(`/scans/${encodeURIComponent(scanId)}/findings/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: { status, reason },
+      }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["findings"] }),
   });
 }
 

@@ -156,7 +156,7 @@ flowchart LR
 | T-SEC-1 | Implemented: Gitleaks `--redact=100`, secondary redaction of all evidence, values never stored; API responses tested for absence of the secret | Phase 3 |
 | T-SEC-2 | Log redaction implemented; GitHub token never sent to redirect hosts | Phase 1–2 |
 | T-SEC-3 | Implemented: secret findings never selected, excerpts and replies redacted; tested | Phase 5 |
-| T-SEC-4 | Implemented for the JSON report (stored redacted data + extra redaction pass; tested). SARIF/PDF later | Phase 6 |
+| T-SEC-4 | JSON and SARIF use stored, redacted data and a further redaction pass. SARIF omits evidence and AI output. PDF is deferred. | Phases 6–7 |
 | T-WEB-3, T-WEB-6 (UI) | Strict CSP, no `dangerouslySetInnerHTML` (lint rule), https-only external links, self-hosted fonts | Phase 6 (ADR-0015) |
 | T-WEB-10, T-WEB-11 | Implemented and tested | Phase 6 |
 | T-AI-2 to T-AI-6 | Implemented; controls tested with a fake model client | Phase 5 (`app/ai/`, ADR-0014) |

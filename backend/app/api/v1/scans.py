@@ -19,13 +19,15 @@ from app.api.deps import (
 )
 from app.models.ai_review import AiReview
 from app.reporting.json_report import build_json_report
+from app.reporting.sarif import build_sarif
 from app.repositories import dependencies as dependency_repo
 from app.repositories import findings as finding_repo
 from app.repositories import scans as scan_repo
 from app.repositories.findings import FindingFilter
 from app.schemas.dependencies import DependencyOut, DependencyPage
-from app.schemas.findings import FindingOut, FindingPage
+from app.schemas.findings import FindingOut, FindingPage, FindingStatusUpdate
 from app.schemas.scans import AiReviewOut, ScanCreateRequest, ScanOut, ScanPage
+from app.services import findings as finding_service
 from app.services import scans as scan_service
 
 router = APIRouter(prefix="/scans", tags=["scans"])
@@ -70,6 +72,7 @@ def create_scan(
             settings=settings,
             dispatch=dispatch,
             ai_review=body.ai_review,
+            commit_sha=body.commit_sha,
         )
     except scan_service.AiReviewUnavailableError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "ai_review_unavailable") from exc
@@ -149,6 +152,27 @@ def get_finding(scan_id: uuid.UUID, finding_id: uuid.UUID, auth: AuthDep, db: Db
     return FindingOut.from_row(*row)
 
 
+@router.patch("/{scan_id}/findings/{finding_id}")
+def update_finding(
+    scan_id: uuid.UUID,
+    finding_id: uuid.UUID,
+    body: FindingStatusUpdate,
+    auth: AuthDep,
+    db: DbDep,
+) -> FindingOut:
+    finding = finding_service.update_status(
+        db,
+        user_id=auth.user.id,
+        scan_id=scan_id,
+        finding_id=finding_id,
+        status=body.status,
+        reason=body.reason,
+    )
+    if finding is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+    return FindingOut.from_row(finding, body.status)
+
+
 @router.get("/{scan_id}/dependencies")
 def list_dependencies(
     scan_id: uuid.UUID,
@@ -226,4 +250,18 @@ def get_report(scan_id: uuid.UUID, auth: AuthDep, db: DbDep) -> Response:
         content=body,
         media_type="application/json",
         headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
+    )
+
+
+@router.get("/{scan_id}/sarif")
+def get_sarif(scan_id: uuid.UUID, auth: AuthDep, db: DbDep) -> Response:
+    job = scan_repo.get_for_user(db, user_id=auth.user.id, job_id=scan_id)
+    if job is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+    if job.status not in ("completed", "partial"):
+        raise HTTPException(status.HTTP_409_CONFLICT, "scan_not_finished")
+    return Response(
+        content=json.dumps(build_sarif(db, job), ensure_ascii=False),
+        media_type="application/sarif+json",
+        headers={"Content-Disposition": f'attachment; filename="codesentinel-{scan_id}.sarif"'},
     )

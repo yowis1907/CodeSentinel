@@ -20,6 +20,7 @@ The user alternates between Claude Code and Codex (GPT) on this project.
 ## Working with the user
 
 - Chat in Turkish. Write code, comments, commits and docs in English.
+- Keep user-facing replies short and plain (caveman mode) unless the user turns it off.
 - The agent builds the project itself; don't switch to a teaching mode.
 - Ask the user before starting a new roadmap phase (README → Roadmap).
 

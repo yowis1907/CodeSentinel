@@ -1,0 +1,25 @@
+name: Upload CodeSentinel SARIF
+description: Publish an exported SARIF report to GitHub code scanning
+inputs:
+  sarif-file:
+    description: Path to the SARIF file for the commit being analyzed
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Verify report commit and coverage
+      shell: bash
+      env:
+        SARIF_FILE: ${{ inputs.sarif-file }}
+      run: |
+        expected_sha="$(git rev-parse HEAD)"
+        jq -e --arg sha "$expected_sha" '
+          .version == "2.1.0" and (.runs | length) == 1 and
+          .runs[0].tool.driver.name == "CodeSentinel" and
+          .runs[0].versionControlProvenance[0].revisionId == $sha and
+          .runs[0].properties.scanStatus == "completed"
+        ' < "$SARIF_FILE" > /dev/null
+    - uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+      with:
+        sarif_file: ${{ inputs.sarif-file }}
+        category: codesentinel

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from "react";
 
+import { useUpdateFinding } from "../api/hooks";
 import type { Finding } from "../api/types";
 import { CATEGORY_LABEL } from "../lib/text";
 import { SeverityBadge } from "./SeverityBadge";
@@ -18,7 +19,12 @@ function safeExternalUrl(value: unknown): string | null {
  * Finding detail in a native modal <dialog>: focus is trapped and restored by
  * the browser, Escape closes it, and the page behind becomes inert.
  */
-export function FindingSheet({ finding, onClose }: { finding: Finding | null; onClose: () => void }) {
+export function FindingSheet({ scanId, finding, onClose, onUpdate }: {
+  scanId: string;
+  finding: Finding | null;
+  onClose: () => void;
+  onUpdate: (finding: Finding) => void;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -110,9 +116,50 @@ export function FindingSheet({ finding, onClose }: { finding: Finding | null; on
                 </a>
               )}
             </section>
+            <StatusForm key={`${finding.id}/${finding.status}`} scanId={scanId} finding={finding}
+              onUpdate={onUpdate} />
           </div>
         </div>
       )}
     </dialog>
+  );
+}
+
+function StatusForm({ scanId, finding, onUpdate }: {
+  scanId: string;
+  finding: Finding;
+  onUpdate: (finding: Finding) => void;
+}) {
+  const update = useUpdateFinding(scanId);
+  return (
+    <form className="space-y-2 border-t border-rule pt-4" onSubmit={(event) => {
+      event.preventDefault();
+      const values = new FormData(event.currentTarget);
+      update.mutate({
+        id: finding.id,
+        status: String(values.get("status")),
+        reason: String(values.get("reason")),
+      }, { onSuccess: onUpdate });
+    }}>
+      <fieldset disabled={update.isPending} className="space-y-2">
+        <legend className="font-medium">Update finding status</legend>
+        <p className="text-muted">Status applies across scans. Past risk scores stay as recorded.</p>
+        <label className="block">
+          New status
+          <select name="status" defaultValue={finding.status} className="ml-2 rounded border border-rule bg-panel">
+            <option value="open">Open</option>
+            <option value="resolved">Resolved</option>
+            <option value="false_positive">False positive</option>
+            <option value="accepted_risk">Accepted risk</option>
+          </select>
+        </label>
+        <label className="block">
+          Reason
+          <textarea name="reason" required maxLength={500} className="block w-full rounded border border-rule bg-panel p-2" />
+        </label>
+        <button type="submit" className="rounded border border-rule px-3 py-1">Save status</button>
+      </fieldset>
+      {update.isError && <p role="alert">Could not save the finding status.</p>}
+    </form>
   );
 }

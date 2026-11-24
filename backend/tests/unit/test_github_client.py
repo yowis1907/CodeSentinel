@@ -33,6 +33,14 @@ def test_metadata_happy_path() -> None:
     assert meta.default_branch == "main"
 
 
+def test_metadata_resolves_requested_commit() -> None:
+    fake = FakeGitHub(commit_sha="b" * 40)
+    assert client(fake).get_metadata(REF, commit_sha=fake.commit_sha).commit_sha == fake.commit_sha
+    assert fake.requests[-1].url.path == f"/repos/octo/repo/commits/{fake.commit_sha}"
+    with pytest.raises(RepositoryNotFoundError):
+        client(fake).get_metadata(REF, commit_sha=SHA)
+
+
 def test_private_repository_is_rejected() -> None:
     with pytest.raises(RepositoryNotAllowedError):
         client(FakeGitHub(private=True)).get_metadata(REF)

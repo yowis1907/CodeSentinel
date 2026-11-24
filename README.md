@@ -1,14 +1,15 @@
 # CodeSentinel
 
-> **Status: early development (Phase 6 — web interface).**
+> **Status: early development (Phase 7 — finding management and SARIF).**
 > What runs today: account/session authentication with rate limiting, and
 > asynchronous scans of public GitHub repositories with Bandit, Gitleaks, Ruff,
 > OSV-Scanner and Syft: normalized, redacted, deduplicated findings, a
 > dependency inventory with known vulnerabilities, licenses and scope, a
 > CycloneDX SBOM, a documented risk score and an opt-in AI review, through the
 > API and a web interface (scan list, live progress, findings, dependencies,
-> coverage, JSON report and SBOM downloads). SARIF, finding management and
-> GitHub integration come next.
+> coverage, finding status updates, and JSON, SARIF and SBOM downloads).
+> The [GitHub Actions upload step](docs/GITHUB_CODE_SCANNING.md) publishes
+> a report supplied by the caller.
 
 CodeSentinel is a security-focused analysis platform for GitHub repositories.
 It runs established open-source scanners against a repository, normalizes their

@@ -84,7 +84,10 @@ class FakeGitHub:
                     "size": self.size_kb,
                 },
             )
-        if host == "api.github.com" and path == f"{base}/commits/main":
+        if host == "api.github.com" and path in (
+            f"{base}/commits/main",
+            f"{base}/commits/{self.commit_sha}",
+        ):
             return httpx.Response(200, json={"sha": self.commit_sha})
         if host == "api.github.com" and path == f"{base}/tarball/{self.commit_sha}":
             if self.redirect_to is not None:

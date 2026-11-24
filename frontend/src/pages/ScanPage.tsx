@@ -51,6 +51,9 @@ export function ScanPage() {
             <a href={`${API_BASE}/scans/${s.id}/report`} download className="rounded border border-rule bg-panel px-3 py-1.5 hover:border-ink">
               Download JSON report
             </a>
+            <a href={`${API_BASE}/scans/${s.id}/sarif`} download className="rounded border border-rule bg-panel px-3 py-1.5 hover:border-ink">
+              Download SARIF
+            </a>
             {s.coverage.dependencies?.sbom && (
               <a href={`${API_BASE}/scans/${s.id}/sbom`} download className="rounded border border-rule bg-panel px-3 py-1.5 hover:border-ink">
                 Download SBOM

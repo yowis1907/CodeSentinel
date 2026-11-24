@@ -17,7 +17,7 @@ Docker Compose.
 
 ## Done
 
-Phases 0–6 of the roadmap (README → Roadmap) are merged into `main`:
+Implemented phases of the roadmap (README → Roadmap):
 
 - **Phase 0:** requirements, architecture, threat model and ADRs 0001–0008.
 - **Phase 1:** FastAPI, PostgreSQL and Alembic; Argon2id auth with server-side sessions and CSRF; Docker and CI.
@@ -26,15 +26,13 @@ Phases 0–6 of the roadmap (README → Roadmap) are merged into `main`:
 - **Phase 4:** OSV-Scanner dependencies, deps.dev licenses, Syft CycloneDX SBOM.
 - **Phase 5:** risk scoring (ADR-0013); opt-in Claude AI review (ADR-0007, ADR-0014).
 - **Phase 6:** React web UI (ADR-0015); nginx `web` service on `127.0.0.1:8080`; `GET /scans/{id}/report`.
+- **Phase 7:** finding status updates and history, SARIF, exact commit scans, and a GitHub Actions upload step.
 
 Last verified (2026-11-24, Phase 6): backend 316 tests passed, frontend 26 tests passed, and lint, types and build were all clean.
 
 ## Next
 
-- **Phase 7 (not started; needs the user's go-ahead):**
-  - finding management in the API and UI (false positive, accepted risk, resolved);
-  - SARIF export;
-  - GitHub Actions / PR integration.
+- Test the SARIF upload once a GitHub remote is available.
 - **Phase 8:** hardening; Playwright end-to-end tests; `SECURITY_AUDIT.md` (self-review); load tests.
 - **Phase 9:** release; `DEPLOYMENT.md`.
 - The user may first create a GitHub remote, so that CI can run at all.
@@ -59,6 +57,11 @@ Last verified (2026-11-24, Phase 6): backend 316 tests passed, frontend 26 tests
 ## Known issues / watch out
 
 - **GitHub Actions never ran:** there is no GitHub remote yet.
+- **Phase 7 verification:** PostgreSQL smoke checked the migration, status API,
+  ownership, CSRF, audit history and SARIF in a rolled-back transaction.
+  Frontend passed 28 tests. Backend passed 242 non-network tests, with one
+  Syft fixture access failure. Docker access blocked the standard integration
+  run.
 - **AI review was never tested against the live Claude API:** there is no key. It was tested with a fake client only.
 - **Local tests need the scanner binaries:**
   - Gitleaks, OSV-Scanner and Syft `.exe` files are in `.tools/`, which is gitignored;
@@ -71,4 +74,4 @@ Last verified (2026-11-24, Phase 6): backend 316 tests passed, frontend 26 tests
 
 ## Last update
 
-2026-11-24, Claude (Claude Code): Phase 6 merged; this handoff system created.
+2026-11-25, GPT (Codex): Phase 7 implemented on the feature branch.
