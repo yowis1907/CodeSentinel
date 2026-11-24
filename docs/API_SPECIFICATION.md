@@ -320,8 +320,10 @@ Send `{"status":"false_positive","reason":"Reviewed fixture"}` with
 `accepted_risk`. The trimmed reason must contain 1–500 characters. The
 response is the updated finding. A foreign or mismatched ID returns `404`.
 Actual changes store the redacted reason and status history in one
-transaction. The status applies to the tracked issue across scans. Stored
-risk scores remain snapshots, and new scans use the current status.
+transaction. The status applies to the tracked issue across scans. A
+resolved issue seen again in a different scan reopens before scoring and
+records the scan and its owner in history. False positives and accepted
+risks stay dismissed. Stored risk scores remain snapshots.
 
 ### `GET /scans/{id}/sarif`
 

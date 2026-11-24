@@ -94,7 +94,8 @@ fix is implemented and tested.
 
 - Public GitHub repositories only.
 - JSON and SARIF exports are available. PDF is deferred.
-- Finding status changes carry across scans. Stored risk scores are snapshots.
+- Resolved findings reopen when found again and count in the new scan.
+  False positives and accepted risks persist. Stored risk scores are snapshots.
 - The GitHub Actions upload step needs a caller-supplied SARIF file for the
   checked-out commit. It does not start scans or fetch reports.
 

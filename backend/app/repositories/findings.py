@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import Select, func, insert, or_, select
+from sqlalchemy import Select, func, insert, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -24,9 +24,10 @@ def upsert_tracked_issues(
     scan_id: uuid.UUID,
     fingerprints: Sequence[str],
 ) -> dict[str, uuid.UUID]:
-    """Create or touch tracked issues; existing statuses are preserved."""
+    """Track sightings and reopen resolved issues before the scan is scored."""
     ids: dict[str, uuid.UUID] = {}
     now = utcnow()
+    fingerprints = sorted(fingerprints)
     for i in range(0, len(fingerprints), BATCH):
         chunk = fingerprints[i : i + BATCH]
         values = pg_insert(TrackedIssue).values(
@@ -44,10 +45,43 @@ def upsert_tracked_issues(
         )
         upsert = values.on_conflict_do_update(
             index_elements=["user_id", "repository_id", "fingerprint"],
-            set_={"last_seen_scan_id": scan_id, "updated_at": now},
+            set_={"updated_at": now},
         ).returning(TrackedIssue.fingerprint, TrackedIssue.id)
-        for row in db.execute(upsert).all():
-            ids[row[0]] = row[1]
+        batch = {fp: issue_id for fp, issue_id in db.execute(upsert)}
+        ids.update(batch)
+        reason = f"Reappeared in scan {scan_id}"
+        reopened = db.scalars(
+            update(TrackedIssue)
+            .where(
+                TrackedIssue.id.in_(batch.values()),
+                TrackedIssue.last_seen_scan_id.is_distinct_from(scan_id),
+                TrackedIssue.status == "resolved",
+            )
+            .values(status="open", status_reason=reason)
+            .returning(TrackedIssue.id)
+        ).all()
+        if reopened:
+            db.execute(
+                insert(FindingStatusHistory),
+                [
+                    {
+                        "tracked_issue_id": issue_id,
+                        "actor_user_id": user_id,
+                        "old_status": "resolved",
+                        "new_status": "open",
+                        "reason": reason,
+                    }
+                    for issue_id in reopened
+                ],
+            )
+        db.execute(
+            update(TrackedIssue)
+            .where(
+                TrackedIssue.id.in_(batch.values()),
+                TrackedIssue.last_seen_scan_id.is_distinct_from(scan_id),
+            )
+            .values(last_seen_scan_id=scan_id)
+        )
     return ids
 
 
