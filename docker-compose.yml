@@ -1,6 +1,25 @@
 # Local development stack. Copy .env.example to .env and set real values first.
 name: codesentinel
 
+x-backend: &backend
+  build: ./backend
+  image: codesentinel-backend:dev
+  environment:
+    CS_ENVIRONMENT: ${CS_ENVIRONMENT:-development}
+    CS_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-codesentinel}
+    CS_REDIS_URL: redis://valkey:6379/0
+    CS_COOKIE_SECURE: ${CS_COOKIE_SECURE:-false}
+    CS_LOG_LEVEL: ${CS_LOG_LEVEL:-INFO}
+    CS_GITHUB_TOKEN: ${CS_GITHUB_TOKEN:-}
+    CS_WORKSPACE_ROOT: /workspaces
+  read_only: true
+  tmpfs:
+    - /tmp
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
 services:
   postgres:
     image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
@@ -20,34 +39,34 @@ services:
       - "127.0.0.1:5432:5432"
     restart: unless-stopped
 
+  valkey:
+    # Redis-compatible broker and rate-limit store (ADR-0010). Not published.
+    image: valkey/valkey:8-alpine@sha256:9971099af41c36e887aabdfe22b80c0fe45df949163dfc9cb434febc57cfc3fc
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
   migrate:
-    build: ./backend
+    <<: *backend
     command: ["alembic", "upgrade", "head"]
-    environment: &backend-env
-      CS_ENVIRONMENT: ${CS_ENVIRONMENT:-development}
-      CS_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-codesentinel}
-      CS_COOKIE_SECURE: ${CS_COOKIE_SECURE:-false}
-      CS_LOG_LEVEL: ${CS_LOG_LEVEL:-INFO}
     depends_on:
       postgres:
         condition: service_healthy
     restart: "no"
 
   api:
-    build: ./backend
-    environment: *backend-env
+    <<: *backend
     depends_on:
       migrate:
         condition: service_completed_successfully
+      valkey:
+        condition: service_healthy
     ports:
       - "127.0.0.1:8000:8000"
-    read_only: true
-    tmpfs:
-      - /tmp
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
     deploy:
       resources:
         limits:
@@ -55,5 +74,37 @@ services:
           memory: 512M
     restart: unless-stopped
 
+  worker:
+    <<: *backend
+    # Processes untrusted repository content: no published ports, bounded resources.
+    command: ["celery", "-A", "app.workers.celery_app", "worker", "--loglevel", "INFO", "--concurrency", "2"]
+    volumes:
+      - workspaces:/workspaces
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      valkey:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2G
+          pids: 256
+    restart: unless-stopped
+
+  beat:
+    <<: *backend
+    command: ["celery", "-A", "app.workers.celery_app", "beat", "--loglevel", "INFO", "--schedule", "/tmp/celerybeat-schedule"]
+    depends_on:
+      valkey:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    restart: unless-stopped
+
 volumes:
   pgdata:
+  workspaces:

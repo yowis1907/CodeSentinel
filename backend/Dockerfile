@@ -20,7 +20,10 @@ ENV PATH="/opt/venv/bin:${PATH}" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 RUN groupadd --system --gid 10001 app \
- && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
+ && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app \
+ && mkdir /workspaces \
+ && chown app:app /workspaces \
+ && chmod 0700 /workspaces
 COPY --from=build /opt/venv /opt/venv
 WORKDIR /app
 COPY --chown=root:root alembic.ini ./
