@@ -89,6 +89,9 @@ flowchart LR
 | T-ING-6 | E | **Code execution** through build/install scripts | Repository code is never installed, built, imported or run (ADR-0005) | Low |
 | T-ING-7 | E | Exploit of a bug in an analyzer's parser | Pinned, updated tool versions; non-root worker; resource limits; no app secrets in worker beyond DB/broker | Medium |
 | T-ING-8 | T | Malicious file names (control chars, very long) break UI or logs | Normalize and length-limit paths; escape on output; structured logging | Low |
+| T-ING-9 | T | **Suppression by the scanned repository**: `# nosec`, `# noqa`, `.bandit`, `pyproject.toml`, `ruff.toml`, `.gitleaks.toml`, `.gitleaksignore` hide findings | Tools run with our own config and flags that ignore repository config and inline suppressions (ADR-0011) | Medium (Gitleaks `gitleaks:allow` comments cannot be disabled) |
+| T-ING-10 | I | Analyzer subprocess reads application secrets from its environment | Tools get a minimal allowlisted environment; no `CS_*` variables | Low |
+| T-ING-11 | D | Tool emits unbounded output or findings | Output size cap; per-analyzer findings cap after merging duplicates | Low |
 
 ### Web application (TA1, TA2)
 
@@ -138,11 +141,18 @@ flowchart LR
 | T-WEB-1, T-WEB-3, T-WEB-4, T-WEB-5, T-WEB-6, T-WEB-8 | Implemented and tested | Phase 1 (`app/api`, `app/services/auth.py`) |
 | T-WEB-2, T-WEB-7 | Implemented and tested | Phase 2 (`app/core/rate_limit.py`, ADR-0010) |
 | T-ING-1 to T-ING-4, T-ING-6 | Implemented and tested | Phase 2 (`app/ingestion/`) |
-| T-ING-5, T-ING-7 | Partially: job time limit, worker resource limits, non-root, read-only FS | Per-tool timeouts arrive with analyzers (Phase 3) |
+| T-ING-5, T-ING-7 | Implemented: job and per-tool time limits with process-group kill, output caps, worker resource limits, non-root, read-only FS | Phase 3 (`app/analyzers/process.py`) |
+| T-ING-9, T-ING-10, T-ING-11 | Implemented and tested with the real tools | Phase 3 (ADR-0011) |
+| T-SEC-1 | Implemented: Gitleaks `--redact=100`, secondary redaction of all evidence, values never stored; API responses tested for absence of the secret | Phase 3 |
 | T-SEC-2 | Log redaction implemented; GitHub token never sent to redirect hosts | Phase 1–2 |
-| T-SEC-1, T-SEC-3, T-SEC-4 | Not yet applicable | Phase 3+ |
+| T-SEC-3, T-SEC-4 | Not yet applicable (AI, reports) | Phase 5–7 |
 | T-AI-* | Not yet applicable | Phase 5 |
 | T-SC-1, T-SC-2 | Locked dependencies, SHA-pinned actions, Dependabot | Phase 1 |
+
+Found during Phase 3 implementation: Bandit automatically read a `.bandit` file
+from the scanned repository and skipped tests listed there. A test with a
+hostile fixture repository caught this before release; fixed by passing our own
+`-c` and `--ini` (T-ING-9).
 
 New residual risk found in Phase 2: the broker has persistence disabled, so a
 Valkey restart drops queued jobs; the reaper marks them failed (availability,

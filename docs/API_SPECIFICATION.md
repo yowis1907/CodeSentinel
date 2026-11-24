@@ -100,23 +100,93 @@ Current user's scans, newest first. `limit` 1–100.
     "default_branch": "master", "url": "https://github.com/octocat/Hello-World"
   },
   "coverage": {
-    "version": 1,
+    "version": 2,
     "download_bytes": 265,
     "extraction": { "files": 1, "bytes": 13, "skipped": {} },
     "inventory": {
       "total_files": 1, "total_bytes": 13, "analyzable_files": 0,
       "languages": {}, "project_types": [], "config_files": [], "skipped": {}
     },
-    "analyzers": {}
+    "analyzers": {
+      "bandit": { "status": "skipped", "version": null, "findings": 0,
+                  "duration_ms": 0, "error": "no_python_files", "dropped": 0 },
+      "gitleaks": { "status": "ok", "version": "8.30.1", "findings": 0,
+                    "duration_ms": 1138, "error": null, "dropped": 0 },
+      "ruff": { "status": "skipped", "version": null, "findings": 0,
+                "duration_ms": 0, "error": "no_python_files", "dropped": 0 }
+    },
+    "incomplete_analyzers": [],
+    "findings": { "total": 0, "by_severity": {}, "by_category": {} }
   },
   "created_at": "...", "started_at": "...", "finished_at": "..."
 }
 ```
-`coverage.analyzers` is empty until analyzers are added (Phase 3); an empty
-object means **no security analysis ran**.
+`coverage.analyzers` has one entry per analyzer. `status` is `ok`, `failed`,
+`timeout` or `skipped`; `error` explains failures, skips and truncation
+(`truncated to N findings`); `dropped` counts findings rejected during
+normalization or cut by the cap. If `coverage.incomplete_analyzers` is
+non-empty the scan status is `partial` with `error_code: "analyzer_failed"`.
+A `skipped` analyzer (e.g. no Python files) does not make a scan partial, but
+it does mean that class of issue was not analyzed.
+
+### `GET /scans/{id}/findings`
+Query parameters (all optional, repeatable where noted):
+
+| Parameter | Values |
+|-----------|--------|
+| `severity` (repeatable) | `critical`, `high`, `medium`, `low`, `info` |
+| `category` (repeatable) | `security`, `secret`, `dependency`, `quality`, `license` |
+| `tool` (repeatable) | `bandit`, `gitleaks`, `ruff` |
+| `q` | substring of title, file path or rule ID (1–200 chars) |
+| `limit` / `offset` | 1–200 / 0–100000 |
+
+Sorted by severity, then file and line.
+```json
+{
+  "items": [ <finding> ],
+  "total": 12, "limit": 50, "offset": 0,
+  "counts": {
+    "severity": { "high": 3, "low": 9 },
+    "category": { "security": 5, "secret": 1, "quality": 6 }
+  }
+}
+```
+`404` if the scan is missing or not yours.
+
+### `GET /scans/{id}/findings/{finding_id}`
+`200` → finding; `404` if the scan is not yours or the finding is not in it.
+
+### Finding object
+```json
+{
+  "id": "uuid",
+  "tracked_issue_id": "uuid",
+  "status": "open",
+  "category": "security",
+  "source": "scanner",
+  "tool": "bandit",
+  "rule_id": "B602",
+  "severity": "high",
+  "confidence": "high",
+  "title": "B602: subprocess_popen_with_shell_equals_true",
+  "description": "...",
+  "remediation": "...",
+  "file_path": "app/core.py",
+  "line_start": 7, "line_end": 7,
+  "evidence": "subprocess.call(cmd, shell=True)",
+  "cwe": "CWE-78",
+  "details": { "more_info": "https://...", "occurrences": 2 },
+  "created_at": "..."
+}
+```
+`evidence` is always redacted; secret findings never contain the value.
+`details.occurrences` counts identical findings merged into this one.
+`status` comes from the tracked issue and survives later scans (`open` until
+finding management arrives in Phase 7).
 
 Worker `error_code` values: `unsafe_archive_path`, `too_many_files`,
 `too_large`, `corrupt_archive`, `download_too_large`, `unexpected_redirect`,
+`analyzer_failed` (with status `partial`),
 `upstream_unavailable`, `timeout`, `worker_lost`, `queue_timeout`,
 `queue_unavailable`, `internal_error`.
 

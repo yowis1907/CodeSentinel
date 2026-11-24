@@ -5,7 +5,7 @@
 > request as any migration.
 
 **Implemented so far:** `users`, `sessions` (Phase 1), `repositories`,
-`scan_jobs` (Phase 2). The other tables below are designed and will be added
+`scan_jobs` (Phase 2), `tracked_issues`, `findings` (Phase 3). The other tables below are designed and will be added
 with their features.
 
 ## Conventions
@@ -137,7 +137,13 @@ One occurrence in one scan.
 
 Indexes: `(scan_job_id, severity)`, `(scan_job_id, category)`,
 `(tracked_issue_id)`. `UNIQUE (scan_job_id, tracked_issue_id)` — one occurrence
-per issue per scan (deduplication).
+per issue per scan (deduplication). `CHECK` constraints restrict `category`,
+`severity`, `confidence` and `source` to their enumerations.
+
+Tracked issues are upserted with `INSERT ... ON CONFLICT (user_id,
+repository_id, fingerprint) DO UPDATE SET last_seen_scan_id = ...`, so an
+existing status is never overwritten by a re-scan. Fingerprint definition:
+ADR-0011.
 
 ### finding_status_history (append-only)
 | Column | Type |

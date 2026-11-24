@@ -9,6 +9,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Phase 3 core analysis: Bandit (security), Gitleaks (secrets) and Ruff
+  (quality) adapters producing one normalized finding model with severity,
+  confidence, CWE, redacted evidence and remediation.
+- Analyzer hardening (ADR-0011): repository-controlled configuration and
+  inline suppressions are ignored; tools run without a shell, without
+  application secrets in their environment, with per-tool timeouts and output
+  caps.
+- Secondary redaction of credential-like values in all stored text; Gitleaks
+  runs with `--redact=100`.
+- Stable finding fingerprints, duplicate merging, `tracked_issues` and
+  `findings` tables; issue status survives re-scans.
+- `GET /scans/{id}/findings` (filters, search, severity ordering, counts) and
+  `GET /scans/{id}/findings/{finding_id}`; scans become `partial` when an
+  analyzer fails.
+- Worker image ships pinned Bandit and Ruff (from `uv.lock`) and Gitleaks
+  8.30.1 verified by SHA-256; CI installs the same Gitleaks the same way.
+
+### Fixed
+
+- Bandit read `.bandit` files from scanned repositories, letting them skip
+  tests (found by a test before release).
+- The per-analyzer findings cap was applied before duplicate merging and could
+  drop distinct findings.
+- Dict-style secrets such as `"password": 'x'` were not redacted.
+
+### Added (earlier phases)
+
 - Phase 2 repository ingestion: strict GitHub URL parsing, GitHub client with
   redirect allowlist and streamed size caps, safe tarball extraction (links and
   special files skipped, traversal rejected, file and size caps), repository
