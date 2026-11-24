@@ -1,5 +1,6 @@
 """Shared FastAPI dependencies: settings, database, current user, CSRF."""
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Annotated
@@ -8,11 +9,20 @@ from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
+from app.core.rate_limit import (
+    Limit,
+    RateLimiter,
+    RateLimiterUnavailableError,
+    RateLimitExceededError,
+    get_rate_limiter,
+)
 from app.core.security import hash_token, tokens_equal
 from app.db.session import get_db
+from app.ingestion.github import GitHubClient
 from app.models.user import User
 from app.models.user_session import UserSession
 from app.services import auth as auth_service
+from app.services.scans import Dispatcher
 
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 DbDep = Annotated[Session, Depends(get_db)]
@@ -60,3 +70,46 @@ def get_auth_context(request: Request, db: DbDep, settings: SettingsDep) -> Auth
 
 
 AuthDep = Annotated[AuthContext, Depends(get_auth_context)]
+
+
+# --- rate limiting ------------------------------------------------------------
+
+RateLimiterDep = Annotated[RateLimiter, Depends(get_rate_limiter)]
+
+
+def client_ip(request: Request) -> str:
+    # Uvicorn rewrites client from X-Forwarded-For only for trusted proxies.
+    return request.client.host if request.client else "unknown"
+
+
+def enforce_rate_limit(limiter: RateLimiter, scope: str, identifier: str, spec: str) -> None:
+    try:
+        limiter.hit(scope, identifier, Limit.parse(spec))
+    except RateLimitExceededError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many requests",
+            headers={"Retry-After": str(exc.retry_after)},
+        ) from exc
+    except RateLimiterUnavailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Service unavailable"
+        ) from exc
+
+
+# --- scanning -----------------------------------------------------------------
+
+
+def get_github_client(settings: SettingsDep) -> Iterator[GitHubClient]:
+    with GitHubClient(settings) as client:
+        yield client
+
+
+def get_scan_dispatcher() -> Dispatcher:
+    from app.workers.tasks import enqueue_scan  # imported lazily: needs broker config
+
+    return enqueue_scan
+
+
+GitHubDep = Annotated[GitHubClient, Depends(get_github_client)]
+DispatcherDep = Annotated[Dispatcher, Depends(get_scan_dispatcher)]

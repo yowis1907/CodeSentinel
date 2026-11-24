@@ -1,9 +1,10 @@
 # CodeSentinel
 
-> **Status: early development (Phase 1 — backend foundation).**
-> What runs today: the API with health checks and account/session
-> authentication on PostgreSQL. Repository scanning is not implemented yet.
-> The tables below describe the planned system.
+> **Status: early development (Phase 2 — repository ingestion).**
+> What runs today: account/session authentication with rate limiting, and
+> asynchronous scans that safely download, extract and inventory public GitHub
+> repositories. **No security analyzers run yet** (Phase 3). The tables below
+> describe the planned system.
 
 CodeSentinel is a security-focused analysis platform for GitHub repositories.
 It runs established open-source scanners against a repository, normalizes their

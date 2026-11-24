@@ -18,7 +18,12 @@ Base path: `/api/v1`. JSON in and out. Interactive OpenAPI docs are served at
 | 403 | CSRF check failed |
 | 404 | Not found (or not yours) |
 | 409 | Conflict (duplicate) |
-| 422 | Invalid request body |
+| 422 | Invalid request body, or repository cannot be scanned |
+| 429 | Rate limited (`Retry-After` header) or too many active scans |
+| 503 | Dependency unavailable (GitHub, broker, rate-limit store) |
+
+Rate limits (defaults, see ADR-0010): login 20/5 min per IP and 10/15 min per
+account; registration 10/hour per IP; scan creation 20/hour per user.
 
 ## Health
 
@@ -55,6 +60,65 @@ Requires session and CSRF header. Deletes the session server-side.
 ### `GET /auth/me`
 - `200` → current user
 - `401`
+
+## Scans
+
+### `POST /scans`
+Requires session and CSRF header.
+```json
+{ "repository_url": "https://github.com/octocat/Hello-World" }
+```
+Only `https://github.com/<owner>/<repo>` (optionally with `.git` or a trailing
+slash) is accepted. The default branch's current commit is pinned.
+
+- `202` → scan object (status `queued`)
+- `409 {"detail": "scan_already_active"}` — same user, repository and commit
+- `422 {"detail": "<code>"}` — `invalid_url`, `repository_not_found`,
+  `repository_not_public`, `repository_too_large`
+- `429` — `too_many_active_scans` (default 2) or rate limited
+- `503 {"detail": "upstream_unavailable"}` — GitHub or the job queue unavailable
+
+### `GET /scans?limit=20&offset=0`
+Current user's scans, newest first. `limit` 1–100.
+```json
+{ "items": [ <scan> ], "total": 1, "limit": 20, "offset": 0 }
+```
+
+### `GET /scans/{id}`
+`200` → scan, `404` if missing or owned by another user.
+
+### Scan object
+```json
+{
+  "id": "uuid",
+  "status": "queued | running | completed | partial | failed | cancelled",
+  "progress": 0,
+  "error_code": null,
+  "commit_sha": "7fd1a60b01f91b314f59955a4e4d4e80d8edf11d",
+  "repository": {
+    "owner": "octocat", "name": "Hello-World",
+    "default_branch": "master", "url": "https://github.com/octocat/Hello-World"
+  },
+  "coverage": {
+    "version": 1,
+    "download_bytes": 265,
+    "extraction": { "files": 1, "bytes": 13, "skipped": {} },
+    "inventory": {
+      "total_files": 1, "total_bytes": 13, "analyzable_files": 0,
+      "languages": {}, "project_types": [], "config_files": [], "skipped": {}
+    },
+    "analyzers": {}
+  },
+  "created_at": "...", "started_at": "...", "finished_at": "..."
+}
+```
+`coverage.analyzers` is empty until analyzers are added (Phase 3); an empty
+object means **no security analysis ran**.
+
+Worker `error_code` values: `unsafe_archive_path`, `too_many_files`,
+`too_large`, `corrupt_archive`, `download_too_large`, `unexpected_redirect`,
+`upstream_unavailable`, `timeout`, `worker_lost`, `queue_timeout`,
+`queue_unavailable`, `internal_error`.
 
 ## Example (curl)
 

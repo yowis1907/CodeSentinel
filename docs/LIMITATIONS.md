@@ -20,12 +20,27 @@ fix is implemented and tested.
 
 ## Authentication (Phase 1)
 
-- **No rate limiting yet** on login and registration. Planned with Redis in
-  Phase 2 (T-WEB-2, T-WEB-7).
+- Rate limits use fixed windows, so up to twice the limit can pass around a
+  window boundary. Per-account login limits can temporarily lock out a victim
+  account (ADR-0010).
 - Registration returns 409 for an existing email, which reveals that the
   account exists. Avoiding this needs email verification (T-WEB-8, accepted
   for now).
 - No password reset or email verification.
+
+## Scanning (Phase 2)
+
+- **No security analyzers run yet.** A `completed` scan currently means the
+  repository was downloaded, extracted and inventoried; `coverage.analyzers`
+  is empty. Analyzers arrive in Phase 3.
+- Only the default branch's current commit is scanned.
+- Symbolic links inside repositories are skipped, not followed; files reachable
+  only through links are not analyzed.
+- Dependency, build and VCS directories (`node_modules`, `.venv`, `vendor`,
+  `dist`, `build`, ...) are excluded; code placed there is not analyzed.
+- The broker does not persist messages. If Valkey restarts, queued jobs are
+  marked failed by the reaper after the queue timeout (1 hour).
+- Language detection is by file extension only.
 
 ## Scope
 

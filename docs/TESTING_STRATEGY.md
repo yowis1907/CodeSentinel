@@ -32,10 +32,21 @@ uv run pytest                 # all tests (Docker required for integration)
 uv run pytest tests/unit      # no Docker
 ```
 
-To reuse an existing PostgreSQL instead of starting a container, set
-`CS_TEST_DATABASE_URL`.
+To reuse existing servers instead of starting containers, set
+`CS_TEST_DATABASE_URL` and/or `CS_TEST_REDIS_URL`.
 
-## Security tests implemented (Phase 1)
+## Test doubles
+
+Only the network to GitHub is faked: `tests/fakes.py` serves metadata, commits,
+redirects and tarballs through `httpx.MockTransport`, so the real
+`GitHubClient` code (redirect allowlist, size caps, header handling) runs in
+tests. Malicious archives are generated in tests with `tarfile`. The job queue
+is replaced by a recording dispatcher; the worker pipeline is tested by calling
+it directly against the real database.
+
+## Security tests implemented
+
+### Phase 1
 
 | Test | Threat |
 |------|--------|
@@ -49,9 +60,35 @@ To reuse an existing PostgreSQL instead of starting a container, set
 | Security headers present; docs disabled in production | T-WEB-6 |
 | Models and migrations do not drift | — |
 
+### Phase 2
+
+| Test | Threat |
+|------|--------|
+| 24 malformed or hostile URLs rejected (SSRF targets, lookalike hosts, credentials, ports, traversal, encoded slashes) without contacting GitHub | T-ING-1 |
+| Redirects to other hosts, `http`, credentials, non-443 ports, `file:` and empty locations rejected; redirect loops bounded | T-ING-1 |
+| GitHub token sent to `api.github.com` only, never to `codeload` | T-SEC-2 |
+| Path traversal in archive rejected; nothing written outside the workspace | T-ING-2 |
+| Absolute paths land inside the workspace | T-ING-2 |
+| Symlinks, hardlinks, device files and FIFOs skipped | T-ING-3 |
+| Highly compressible archive rejected from header sizes before writing | T-ING-4 |
+| File-count cap, download cap (declared and streamed), corrupt archive | T-ING-4 |
+| Private, missing and oversized repositories rejected | FR-SCAN-4 |
+| Other users' scans return 404 and never appear in listings | T-WEB-1 |
+| Duplicate active scan → 409 (partial unique index); active-scan cap → 429 | T-WEB-7 |
+| Broker failure marks the job failed instead of leaving it queued | NFR-REL-1 |
+| Worker: malicious archive fails safely; workspace always deleted; finished jobs not re-run; transient errors retried, then failed | T-ING-*, NFR-REL-1 |
+| Reaper fails stuck and stale jobs and leaves healthy ones | NFR-REL-1 |
+| Login (per IP, per account, case-insensitive), registration limits; `Retry-After`; fails closed when store is down; no emails in keys | T-WEB-2, T-WEB-7 |
+| Empty `CS_GITHUB_TOKEN` treated as no token (regression found by smoke test) | — |
+
+## Manual end-to-end check (Phase 2)
+
+With `docker compose up`, a scan of `https://github.com/octocat/Hello-World`
+and `https://github.com/pallets/itsdangerous` completed through API, Valkey,
+worker and PostgreSQL; the worker workspace was empty afterwards.
+
 ## Planned
 
+- Analyzer adapters against fixture repositories with known findings (Phase 3).
 - Frontend: Vitest + Testing Library (Phase 6).
 - End-to-end: Playwright user journey and secret-leak checks (Phase 8).
-- Ingestion: malicious archive fixtures (path traversal, symlinks, bombs) in
-  Phase 2.

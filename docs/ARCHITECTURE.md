@@ -14,7 +14,7 @@ message broker.
 flowchart LR
     U[Browser<br/>React SPA] -- HTTPS + session cookie --> API[FastAPI API]
     API -- SQL --> DB[(PostgreSQL)]
-    API -- enqueue job ID --> R[(Redis broker)]
+    API -- enqueue job ID --> R[(Valkey broker)]
     R --> W[Celery worker]
     W -- SQL --> DB
     W -- metadata, tarball --> GH[GitHub API / codeload]
