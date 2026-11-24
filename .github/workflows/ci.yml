@@ -186,7 +186,7 @@ jobs:
   docker:
     name: Docker image builds
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -204,5 +204,7 @@ jobs:
           mkdir -p "$scan_dir/cache"
           for service in backend web; do
             docker image save "codesentinel-$service:ci" -o "$scan_dir/$service.tar"
-            docker run --rm +              -v "$scan_dir:/scan:ro" -v "$scan_dir/cache:/root/.cache/trivy" +              "$TRIVY_IMAGE" image --input "/scan/$service.tar" --scanners vuln +              --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
+            args=(--rm -v "$scan_dir:/scan:ro" -v "$scan_dir/cache:/root/.cache/trivy")
+            options=(--scanners vuln --timeout 10m --no-progress --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1)
+            docker run "${args[@]}" "$TRIVY_IMAGE" image --input "/scan/$service.tar" "${options[@]}"
           done
