@@ -1,0 +1,34 @@
+"""Celery application (ADR-0003). Job state lives in PostgreSQL, not in Celery."""
+
+from celery import Celery
+
+from app.core.config import get_settings
+from app.core.logging import configure_logging
+
+settings = get_settings()
+
+celery_app = Celery("codesentinel", broker=settings.redis_url.get_secret_value())
+celery_app.conf.update(
+    # Messages carry only a scan ID; JSON only, never pickle.
+    task_serializer="json",
+    accept_content=["json"],
+    result_backend=None,
+    task_ignore_result=True,
+    # Redeliver if a worker dies mid-task; take one task at a time.
+    task_acks_late=True,
+    task_reject_on_worker_lost=True,
+    worker_prefetch_multiplier=1,
+    task_soft_time_limit=settings.scan_soft_time_limit_s,
+    task_time_limit=settings.scan_time_limit_s,
+    broker_connection_retry_on_startup=True,
+    # Visibility timeout must exceed the hard time limit, or Redis redelivers
+    # still-running tasks to a second worker.
+    broker_transport_options={"visibility_timeout": settings.scan_time_limit_s + 300},
+    worker_hijack_root_logger=False,
+    beat_schedule={
+        "fail-stale-scans": {"task": "scans.fail_stale", "schedule": 300.0},
+    },
+    imports=["app.workers.tasks"],
+)
+
+configure_logging(settings.log_level)

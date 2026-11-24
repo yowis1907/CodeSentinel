@@ -1,7 +1,16 @@
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, HTTPException, Request, Response, status
 
-from app.api.deps import AuthDep, DbDep, SettingsDep, utcnow
+from app.api.deps import (
+    AuthDep,
+    DbDep,
+    RateLimiterDep,
+    SettingsDep,
+    client_ip,
+    enforce_rate_limit,
+    utcnow,
+)
 from app.core.config import Settings
+from app.core.rate_limit import hashed
 from app.schemas.auth import LoginRequest, RegisterRequest, UserOut
 from app.services import auth as auth_service
 
@@ -31,7 +40,14 @@ def _clear_session_cookies(response: Response, settings: Settings) -> None:
 
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
-def register(body: RegisterRequest, db: DbDep) -> UserOut:
+def register(
+    body: RegisterRequest,
+    request: Request,
+    db: DbDep,
+    settings: SettingsDep,
+    limiter: RateLimiterDep,
+) -> UserOut:
+    enforce_rate_limit(limiter, "register-ip", client_ip(request), settings.rate_limit_register_ip)
     try:
         user = auth_service.register(db, email=body.email, password=body.password)
     except auth_service.EmailAlreadyRegisteredError as exc:
@@ -40,7 +56,22 @@ def register(body: RegisterRequest, db: DbDep) -> UserOut:
 
 
 @router.post("/login")
-def login(body: LoginRequest, response: Response, db: DbDep, settings: SettingsDep) -> UserOut:
+def login(
+    body: LoginRequest,
+    request: Request,
+    response: Response,
+    db: DbDep,
+    settings: SettingsDep,
+    limiter: RateLimiterDep,
+) -> UserOut:
+    # Per IP (spraying) and per account (targeted guessing); T-WEB-2.
+    enforce_rate_limit(limiter, "login-ip", client_ip(request), settings.rate_limit_login_ip)
+    enforce_rate_limit(
+        limiter,
+        "login-account",
+        hashed(body.email.strip().lower()),
+        settings.rate_limit_login_account,
+    )
     try:
         issued = auth_service.login(
             db, email=body.email, password=body.password, now=utcnow(), settings=settings

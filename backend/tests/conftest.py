@@ -1,8 +1,9 @@
 """Shared fixtures.
 
 Unit tests need nothing external. Integration tests (``tests/integration``)
-start one real PostgreSQL container per test session via Testcontainers and
-run every test inside a transaction that is rolled back afterwards.
+start one real PostgreSQL and one real Valkey container per test session via
+Testcontainers. Every test runs inside a database transaction that is rolled
+back afterwards; Valkey is flushed per test. GitHub is faked at the HTTP layer.
 """
 
 import os
@@ -12,6 +13,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+import redis
 from alembic import command
 from alembic.config import Config
 from fastapi import FastAPI
@@ -20,12 +22,17 @@ from pydantic import SecretStr
 from sqlalchemy import Connection, Engine, create_engine
 from sqlalchemy.orm import Session
 
+from app.api.deps import get_github_client, get_scan_dispatcher
 from app.core.config import Settings, get_settings
+from app.core.rate_limit import RateLimiter, get_rate_limiter
 from app.db.session import get_db
+from app.ingestion.github import GitHubClient
 from app.main import create_app
+from tests.fakes import FakeGitHub, RecordingDispatcher
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 POSTGRES_IMAGE = "postgres:17-alpine"
+VALKEY_IMAGE = "valkey/valkey:8-alpine"
 
 
 def alembic_config(url: str) -> Config:
@@ -101,20 +108,66 @@ def db_session(db_connection: Connection) -> Iterator[Session]:
         session.close()
 
 
+@pytest.fixture(scope="session")
+def redis_url() -> Iterator[str]:
+    """Real Valkey (Redis-compatible). Set CS_TEST_REDIS_URL to reuse a server."""
+    external = os.environ.get("CS_TEST_REDIS_URL")
+    if external:
+        yield external
+        return
+    _use_current_docker_context()
+    from testcontainers.community.redis import RedisContainer
+
+    with RedisContainer(VALKEY_IMAGE) as container:
+        host = container.get_container_host_ip()
+        port = container.get_exposed_port(6379)
+        yield f"redis://{host}:{port}/0"
+
+
 @pytest.fixture
-def settings(postgres_url: str) -> Settings:
+def rate_limiter(redis_url: str) -> Iterator[RateLimiter]:
+    client = redis.Redis.from_url(redis_url)
+    client.flushdb()
+    yield RateLimiter(client)
+    client.close()
+
+
+@pytest.fixture
+def settings(postgres_url: str, redis_url: str, tmp_path: Path) -> Settings:
     return Settings(
         environment="test",
         database_url=SecretStr(postgres_url),
+        redis_url=SecretStr(redis_url),
         cookie_secure=True,
+        workspace_root=tmp_path / "workspaces",
     )
 
 
 @pytest.fixture
-def app(settings: Settings, db_session: Session) -> FastAPI:
+def fake_github() -> FakeGitHub:
+    return FakeGitHub()
+
+
+@pytest.fixture
+def dispatcher() -> RecordingDispatcher:
+    return RecordingDispatcher()
+
+
+@pytest.fixture
+def app(
+    settings: Settings,
+    db_session: Session,
+    rate_limiter: RateLimiter,
+    fake_github: FakeGitHub,
+    dispatcher: RecordingDispatcher,
+) -> FastAPI:
     application = create_app(settings)
-    application.dependency_overrides[get_settings] = lambda: settings
-    application.dependency_overrides[get_db] = lambda: db_session
+    overrides = application.dependency_overrides
+    overrides[get_settings] = lambda: settings
+    overrides[get_db] = lambda: db_session
+    overrides[get_rate_limiter] = lambda: rate_limiter
+    overrides[get_github_client] = lambda: GitHubClient(settings, transport=fake_github.transport())
+    overrides[get_scan_dispatcher] = lambda: dispatcher
     return application
 
 
