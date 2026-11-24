@@ -7,11 +7,14 @@ license = "MIT"
 dependencies = [
     "alembic>=1.14",
     "argon2-cffi>=23.1",
+    "celery[redis]>=5.4",
     "email-validator>=2.2",
     "fastapi>=0.115",
+    "httpx>=0.28",
     "psycopg[binary]>=3.2",
     "pydantic>=2.10",
     "pydantic-settings>=2.7",
+    "redis>=5.2",
     "sqlalchemy>=2.0.36",
     "uvicorn[standard]>=0.34",
 ]
@@ -23,7 +26,7 @@ dev = [
     "pytest>=8.3",
     "pytest-cov>=6.0",
     "ruff>=0.9",
-    "testcontainers[postgres]>=4.9",
+    "testcontainers[postgres,redis]>=4.9",
 ]
 
 [tool.uv]
@@ -48,7 +51,7 @@ select = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S105", "S106"]  # assert and fake passwords are fine in tests
+"tests/**" = ["S101", "S105", "S106", "S108"]  # asserts, fake secrets, fake /tmp paths
 "migrations/**" = ["N999"]
 
 [tool.ruff.lint.mccabe]
@@ -61,7 +64,7 @@ plugins = ["pydantic.mypy"]
 files = ["app"]
 
 [[tool.mypy.overrides]]
-module = ["testcontainers.*"]
+module = ["testcontainers.*", "celery", "celery.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

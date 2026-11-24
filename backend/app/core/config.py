@@ -1,9 +1,11 @@
 """Application settings, loaded from environment variables prefixed with ``CS_``."""
 
+import tempfile
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -32,6 +34,44 @@ class Settings(BaseSettings):
     session_absolute_ttl_hours: int = Field(default=168, ge=1, le=720)
     session_idle_ttl_minutes: int = Field(default=720, ge=5, le=10080)
     cookie_secure: bool = True
+
+    # Broker and rate-limit store (ADR-0003, ADR-0010)
+    redis_url: SecretStr = Field(default=SecretStr("redis://localhost:6379/0"))
+
+    # GitHub access. A token only raises API rate limits; it needs no scopes.
+    github_token: SecretStr | None = None
+
+    # Ingestion limits (docs/REQUIREMENTS.md, ADR-0005)
+    max_repo_size_kb: int = Field(default=200_000, ge=1)
+    max_download_bytes: int = Field(default=200 * 1024 * 1024, ge=1)
+    max_extracted_bytes: int = Field(default=500 * 1024 * 1024, ge=1)
+    max_extracted_files: int = Field(default=20_000, ge=1)
+    max_analyzed_file_bytes: int = Field(default=1024 * 1024, ge=1)
+    workspace_root: Path = Field(
+        default_factory=lambda: Path(tempfile.gettempdir()) / "codesentinel-workspaces"
+    )
+
+    # Scan jobs
+    scan_soft_time_limit_s: int = Field(default=540, ge=10)
+    scan_time_limit_s: int = Field(default=600, ge=15)
+    max_active_scans_per_user: int = Field(default=2, ge=1)
+    queued_scan_timeout_s: int = Field(default=3600, ge=60)
+
+    # Rate limits: "<count>/<seconds>"
+    rate_limit_login_ip: str = "20/300"
+    rate_limit_login_account: str = "10/900"
+    rate_limit_register_ip: str = "10/3600"
+    rate_limit_scan_create_user: str = "20/3600"
+
+    @field_validator("github_token", mode="before")
+    @classmethod
+    def _empty_token_is_none(cls, value: object) -> object:
+        # Compose passes CS_GITHUB_TOKEN="" when unset; that must mean "no token".
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return None
+        if isinstance(value, SecretStr) and not value.get_secret_value().strip():
+            return None
+        return value
 
     @property
     def is_production(self) -> bool:
