@@ -18,6 +18,7 @@ from app.api.deps import (
     enforce_rate_limit,
 )
 from app.models.ai_review import AiReview
+from app.reporting.json_report import build_json_report
 from app.repositories import dependencies as dependency_repo
 from app.repositories import findings as finding_repo
 from app.repositories import scans as scan_repo
@@ -206,3 +207,23 @@ def get_ai_review(scan_id: uuid.UUID, auth: AuthDep, db: DbDep) -> AiReviewOut:
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No AI review for this scan")
     return AiReviewOut.from_row(row)
+
+
+@router.get(
+    "/{scan_id}/report",
+    responses={200: {"content": {"application/json": {}}}},
+)
+def get_report(scan_id: uuid.UUID, auth: AuthDep, db: DbDep) -> Response:
+    job = scan_repo.get_for_user(db, user_id=auth.user.id, job_id=scan_id)
+    if job is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")  # T-WEB-1
+    if job.status not in ("completed", "partial"):
+        raise HTTPException(status.HTTP_409_CONFLICT, "scan_not_finished")
+    body = json.dumps(build_json_report(db, job), ensure_ascii=False, indent=2)
+    name = f"codesentinel-{job.repository.owner}-{job.repository.name}-{job.commit_sha[:7]}.json"
+    safe_name = "".join(c if c.isalnum() or c in "-._" else "_" for c in name)
+    return Response(
+        content=body,
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
+    )
