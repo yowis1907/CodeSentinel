@@ -76,6 +76,8 @@ def parse_json(text: str) -> Any:
 class Analyzer(ABC):
     name: str
     executable: str
+    # Set by analyze() for non-finding outputs (dependency inventory, SBOM).
+    artifacts: dict[str, Any]
 
     def tool_path(self, ctx: AnalyzerContext) -> str:
         extra = (ctx.settings.scanner_bin_dir,) if ctx.settings.scanner_bin_dir else ()
@@ -105,8 +107,10 @@ class Analyzer(ABC):
             result.status, result.error = AnalyzerStatus.SKIPPED, reason
             return result
         result.version = self.version(ctx)
+        self.artifacts = {}
         try:
             findings, dropped = self.analyze(ctx)
+            result.artifacts = self.artifacts
             # Merge identical findings first, so the cap only ever drops distinct ones.
             findings = merge_duplicates(findings)
             limit = ctx.settings.max_findings_per_analyzer

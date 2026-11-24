@@ -19,3 +19,4 @@ Use [0000-template.md](0000-template.md) for new records.
 | [0009](0009-synchronous-sqlalchemy.md) | Synchronous SQLAlchemy with psycopg 3 | Accepted |
 | [0010](0010-valkey-and-rate-limiting.md) | Valkey broker, fail-closed rate limiting | Accepted |
 | [0011](0011-analyzer-hardening-and-finding-identity.md) | Analyzer hardening and finding identity | Accepted |
+| [0012](0012-dependencies-sbom-licenses.md) | OSV-Scanner, deps.dev licenses, Syft SBOM | Accepted |
