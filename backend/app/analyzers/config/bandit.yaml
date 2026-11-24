@@ -1,0 +1,3 @@
+# CodeSentinel's Bandit configuration, passed with -c so the scanned
+# repository's pyproject.toml cannot change which tests run.
+skips: []
