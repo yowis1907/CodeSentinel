@@ -36,6 +36,12 @@ Last verified (2026-11-25, Phase 7 review): backend 323 tests passed,
 frontend 28 passed, and lint, format, type checks and build passed. Compose
 2.38.2 reproduced the old smoke failure and passed the split checks.
 
+GitHub [CI](https://github.com/yowis1907/CodeSentinel/actions/runs/45494351408)
+passed all jobs on merge commit `1ae4633`, including the Compose smoke test.
+[CodeQL](https://github.com/yowis1907/CodeSentinel/actions/runs/45494351453)
+passed the previous workflow metadata check and failed at upload because
+code scanning is disabled on this private personal repository.
+
 ## Next
 
 - **Phase 8:** hardening, Playwright end-to-end tests, a security self-review
@@ -75,5 +81,5 @@ frontend 28 passed, and lint, format, type checks and build passed. Compose
 
 ## Last update
 
-2026-11-25, GPT (Codex): Phase 7 review fixes recorded. The private origin
-is `yowis1907/CodeSentinel`.
+2026-11-25, GPT (Codex): Phase 7 review merged and pushed at `1ae4633`.
+CI passed, and CodeQL upload is blocked by the repository's code scanning setting.
