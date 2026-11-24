@@ -33,10 +33,10 @@ tests passed, and lint, types and build were clean.
 
 ## Next
 
-- Test the SARIF upload once a GitHub remote is available.
+- Verify GitHub Actions and the SARIF upload on the private
+  `yowis1907/CodeSentinel` repository.
 - **Phase 8:** hardening; Playwright end-to-end tests; `SECURITY_AUDIT.md` (self-review); load tests.
 - **Phase 9:** release; `DEPLOYMENT.md`.
-- The user may first create a GitHub remote, so that CI can run at all.
 
 ## Decisions (why)
 
@@ -57,7 +57,6 @@ tests passed, and lint, types and build were clean.
 
 ## Known issues / watch out
 
-- **GitHub Actions never ran:** there is no GitHub remote yet.
 - **AI review was never tested against the live Claude API:** there is no key. It was tested with a fake client only.
 - **Local tests need the scanner binaries:**
   - Gitleaks, OSV-Scanner and Syft `.exe` files are in `.tools/`, which is gitignored;
@@ -70,4 +69,5 @@ tests passed, and lint, types and build were clean.
 
 ## Last update
 
-2026-11-25, GPT (Codex): Phase 7 checks passed.
+2026-11-25, GPT (Codex): Phase 7 merged. Private GitHub origin configured and
+`main` pushed.
