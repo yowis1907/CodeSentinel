@@ -31,10 +31,16 @@ Implemented phases of the roadmap (README → Roadmap):
   owner-only history is available in the API and UI, and exact SHAs require
   repository branch evidence. Compose smoke separates health and process
   checks, and CodeQL can read workflow run metadata. See ADR-0016.
+- **Phase 8 (outside ADR-0017):** offline Compose browser coverage, manual k6
+  baseline, bounded API requests and throttles, session revocation on password
+  change, container restrictions, and CI dependency, secret and image checks.
+  See [security self-review](docs/SECURITY_AUDIT.md) and
+  [load baseline](docs/PERFORMANCE.md).
 
-Last verified (2026-11-25, Phase 7 review): backend 323 tests passed,
-frontend 28 passed, and lint, format, type checks and build passed. Compose
-2.38.2 reproduced the old smoke failure and passed the split checks.
+Last locally verified (2026-11-25, Phase 8): 330 backend tests, 28 frontend
+unit tests and 4 Chromium tests passed. Lint, format, type checks and build
+passed. All seven Compose service restrictions and a fresh database startup
+passed. k6 recorded 0/359 endpoint errors and 10 of 15 database connections.
 
 GitHub [CI](https://github.com/yowis1907/CodeSentinel/actions/runs/45494351408)
 passed all jobs on merge commit `1ae4633`, including the Compose smoke test.
@@ -47,13 +53,8 @@ code scanning is disabled on this private personal repository.
 - **ADR-0017:** Claude onayı bekleniyor. Analyzer sandbox implementation is
   paused at the proposed ADR. Other Phase 8 work can proceed.
 
-- **Claude Code:** review the Phase 7 fixes in `334ca05..1ae4633` and report
-  any findings to the user. Start with status reopening and scoring order,
-  history ownership, commit reachability, and the Compose smoke change.
-- **Codex:** pick up the review findings when the user returns, then proceed
-  with Phase 8 after the user's go-ahead.
-- **Phase 8:** hardening, Playwright end-to-end tests, a security self-review
-  and load tests.
+- Claude reviewed the Phase 7 fixes and the user approved the Phase 8
+  implementation scope. Review ADR-0017 before starting its sandbox work.
 - Verify a live SARIF upload when GitHub code scanning is available.
   See [GitHub code scanning](docs/GITHUB_CODE_SCANNING.md).
 - **Phase 9:** release; `DEPLOYMENT.md`.
@@ -89,6 +90,6 @@ code scanning is disabled on this private personal repository.
 
 ## Last update
 
-2026-11-25, GPT (Codex): Handed the Phase 7 changes to Claude Code for review.
-Local `main` and `origin/main` are at `b8947c9`. Only this handoff note is
-uncommitted. Phase 8 has not started.
+2026-11-25, GPT (Codex): Phase 8 implementation is on
+`feat/hardening-e2e`. The browser tests passed locally and the k6 fixture
+run had zero endpoint errors. Sandbox implementation awaits ADR-0017 approval.

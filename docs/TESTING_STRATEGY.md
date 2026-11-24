@@ -209,10 +209,6 @@ With `docker compose up`, a scan of `https://github.com/octocat/Hello-World`
 and `https://github.com/pallets/itsdangerous` completed through API, Valkey,
 worker and PostgreSQL; the worker workspace was empty afterwards.
 
-## Planned
-
-- End-to-end: Playwright user journeys and secret-leak checks.
-
 ## Offline Compose browser tests
 
 Use a clean test environment with throwaway database values. From the repo
@@ -221,6 +217,8 @@ fixture stack. Stop any other stack using port 8080 or set `E2E_PORT` and
 `E2E_BASE_URL` to matching local values.
 
 ```powershell
+Copy-Item .env.example .env.e2e
+$env:COMPOSE_ENV_FILES = '.env.e2e'
 npm --prefix frontend ci --ignore-scripts
 cd frontend
 npx playwright install chromium

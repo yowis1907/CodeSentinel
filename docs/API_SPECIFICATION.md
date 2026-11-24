@@ -61,8 +61,6 @@ Requires session and CSRF header. Deletes the session server-side.
 - `200` → current user
 - `401`
 
-## Scans
-
 ### `POST /auth/change-password`
 
 Requires the session cookie and matching `X-CSRF-Token`. Send
@@ -71,6 +69,8 @@ meet the registration policy. Success returns `204`, revokes every session
 for this account and clears the caller's cookies. Invalid credentials or a
 missing session return `401`. Invalid CSRF returns `403`, an invalid body
 `422`, and an exceeded per-user budget `429` with `Retry-After`.
+
+## Scans
 
 ### `POST /scans`
 Requires session and CSRF header.
