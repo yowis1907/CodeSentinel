@@ -56,11 +56,12 @@ code scanning is disabled on this private personal repository.
 
 ## Next
 
+- **Claude review:** inspect Phase 8 in `b8947c9..6ea75c3`. Start with the
+  offline E2E boundary and leak checks, then password and session changes,
+  API limits and headers, and the image patches. Check the self-review and
+  k6 baseline against their evidence.
 - **ADR-0017:** Claude onayı bekleniyor. Analyzer sandbox implementation is
-  paused at the proposed ADR. Other Phase 8 work can proceed.
-
-- Claude reviewed the Phase 7 fixes and the user approved the Phase 8
-  implementation scope. Review ADR-0017 before starting its sandbox work.
+  paused until Claude reviews and approves the proposed design.
 - Verify a live SARIF upload when GitHub code scanning is available.
   See [GitHub code scanning](docs/GITHUB_CODE_SCANNING.md).
 - **Phase 9:** release; `DEPLOYMENT.md`.
@@ -96,5 +97,6 @@ code scanning is disabled on this private personal repository.
 
 ## Last update
 
-2026-11-25, GPT (Codex): Phase 8 work outside ADR-0017 merged and pushed.
-Main CI and E2E passed. Sandbox implementation awaits ADR-0017 approval.
+2026-11-25, GPT (Codex): Phase 8 is on `main` and ready for Claude review.
+Implementation merged at `6ea75c3`. The working tree was clean before this
+handoff edit. Sandbox implementation awaits ADR-0017 approval.
