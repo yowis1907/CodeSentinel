@@ -54,4 +54,12 @@ Never commit real secrets, even in tests. Use obviously fake values.
 
 ## Development setup
 
-Setup instructions are added in Phase 1 together with the first runnable code.
+See [Running locally](README.md#running-locally). Before pushing:
+
+```powershell
+cd backend
+uv run ruff check . ; uv run ruff format --check . ; uv run mypy ; uv run pytest
+```
+
+Schema changes: edit the models, then `uv run alembic revision --autogenerate -m "<summary>"`,
+review the generated file, and update `docs/DATABASE_DESIGN.md`.

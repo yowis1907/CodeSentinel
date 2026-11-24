@@ -16,3 +16,4 @@ Use [0000-template.md](0000-template.md) for new records.
 | [0006](0006-mvp-scanner-selection.md) | MVP scanners: Bandit, Gitleaks, Ruff, OSV-Scanner | Accepted |
 | [0007](0007-ai-analysis-boundary.md) | AI analysis boundary | Accepted |
 | [0008](0008-python-tooling.md) | Python 3.13 and uv | Accepted |
+| [0009](0009-synchronous-sqlalchemy.md) | Synchronous SQLAlchemy with psycopg 3 | Accepted |

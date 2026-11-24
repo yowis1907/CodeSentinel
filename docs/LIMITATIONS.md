@@ -18,6 +18,15 @@ fix is implemented and tested.
   coverage.
 - **No duplicate-code detection** in the MVP.
 
+## Authentication (Phase 1)
+
+- **No rate limiting yet** on login and registration. Planned with Redis in
+  Phase 2 (T-WEB-2, T-WEB-7).
+- Registration returns 409 for an existing email, which reveals that the
+  account exists. Avoiding this needs email verification (T-WEB-8, accepted
+  for now).
+- No password reset or email verification.
+
 ## Scope
 
 - Public GitHub repositories only.
