@@ -1,0 +1,4 @@
+# Synthetic values in the original redaction test fixtures.
+a829b2d9b769a404759390f7d03762d613561523:backend/tests/unit/test_finding_model.py:generic-api-key:74
+a829b2d9b769a404759390f7d03762d613561523:backend/tests/unit/test_redaction.py:generic-api-key:27
+a829b2d9b769a404759390f7d03762d613561523:backend/tests/unit/test_redaction.py:generic-api-key:31

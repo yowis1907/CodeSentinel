@@ -164,7 +164,7 @@ def get_finding_history(
     auth: AuthDep,
     db: DbDep,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
 ) -> list[FindingStatusHistoryOut]:
     rows = finding_repo.list_status_history(
         db,
@@ -186,7 +186,12 @@ def update_finding(
     body: FindingStatusUpdate,
     auth: AuthDep,
     db: DbDep,
+    settings: SettingsDep,
+    limiter: RateLimiterDep,
 ) -> FindingOut:
+    enforce_rate_limit(
+        limiter, "finding-update", str(auth.user.id), settings.rate_limit_finding_update_user
+    )
     finding = finding_service.update_status(
         db,
         user_id=auth.user.id,
@@ -235,7 +240,10 @@ def list_dependencies(
     "/{scan_id}/sbom",
     responses={200: {"content": {"application/vnd.cyclonedx+json": {}}}},
 )
-def get_sbom(scan_id: uuid.UUID, auth: AuthDep, db: DbDep) -> Response:
+def get_sbom(
+    scan_id: uuid.UUID, auth: AuthDep, db: DbDep, settings: SettingsDep, limiter: RateLimiterDep
+) -> Response:
+    enforce_rate_limit(limiter, "download", str(auth.user.id), settings.rate_limit_download_user)
     _require_scan(db, auth, scan_id)
     record = dependency_repo.get_sbom(db, scan_id=scan_id)
     if record is None:
@@ -264,7 +272,10 @@ def get_ai_review(scan_id: uuid.UUID, auth: AuthDep, db: DbDep) -> AiReviewOut:
     "/{scan_id}/report",
     responses={200: {"content": {"application/json": {}}}},
 )
-def get_report(scan_id: uuid.UUID, auth: AuthDep, db: DbDep) -> Response:
+def get_report(
+    scan_id: uuid.UUID, auth: AuthDep, db: DbDep, settings: SettingsDep, limiter: RateLimiterDep
+) -> Response:
+    enforce_rate_limit(limiter, "download", str(auth.user.id), settings.rate_limit_download_user)
     job = scan_repo.get_for_user(db, user_id=auth.user.id, job_id=scan_id)
     if job is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")  # T-WEB-1
@@ -281,7 +292,10 @@ def get_report(scan_id: uuid.UUID, auth: AuthDep, db: DbDep) -> Response:
 
 
 @router.get("/{scan_id}/sarif")
-def get_sarif(scan_id: uuid.UUID, auth: AuthDep, db: DbDep) -> Response:
+def get_sarif(
+    scan_id: uuid.UUID, auth: AuthDep, db: DbDep, settings: SettingsDep, limiter: RateLimiterDep
+) -> Response:
+    enforce_rate_limit(limiter, "download", str(auth.user.id), settings.rate_limit_download_user)
     job = scan_repo.get_for_user(db, user_id=auth.user.id, job_id=scan_id)
     if job is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")

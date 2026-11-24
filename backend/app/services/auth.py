@@ -58,7 +58,7 @@ def register(db: Session, *, email: str, password: str) -> User:
 def login(
     db: Session, *, email: str, password: str, now: datetime, settings: Settings
 ) -> IssuedSession:
-    user = user_repo.get_by_email(db, email)
+    user = user_repo.get_by_email(db, email, lock=True)
     # verify_password runs even for unknown emails so timing is uniform (T-WEB-8).
     password_ok = verify_password(user.password_hash if user else None, password)
     if user is None or not password_ok or not user.is_active:
@@ -109,4 +109,13 @@ def authenticate(
 
 def logout(db: Session, session_row: UserSession) -> None:
     session_repo.delete_by_id(db, session_row.id)
+    db.commit()
+
+
+def change_password(db: Session, *, user: User, current: str, new: str) -> None:
+    locked = user_repo.get_by_email(db, user.email, lock=True)
+    if locked is None or not locked.is_active or not verify_password(locked.password_hash, current):
+        raise InvalidCredentialsError
+    locked.password_hash = hash_password(new)
+    session_repo.delete_all_for_user(db, locked.id)
     db.commit()

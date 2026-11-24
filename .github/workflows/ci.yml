@@ -24,6 +24,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
@@ -33,6 +34,9 @@ jobs:
 
       - name: Install dependencies (locked, incl. scanner group)
         run: uv sync --locked --python 3.13
+
+      - name: Audit locked Python dependencies
+        run: uv audit --locked --preview-features audit-command
 
       - name: Install scanner binaries (checksum-verified)
         env:
@@ -62,6 +66,9 @@ jobs:
 
       - name: Ruff lint
         run: uv run ruff check --output-format=github .
+
+      - name: Scan CodeSentinel history for secrets
+        run: gitleaks git --redact=100 --gitleaks-ignore-path ../.gitleaksignore ..
 
       - name: Ruff format
         run: uv run ruff format --check .
@@ -100,6 +107,8 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install (locked, no install scripts)
         run: npm ci --ignore-scripts
+      - name: Audit locked npm dependencies
+        run: npm audit --audit-level=high
       - name: Lint
         run: npm run lint
       - name: Type check
@@ -136,6 +145,23 @@ jobs:
             test -n "$service_id"
             test "$(docker inspect --format '{{.State.Running}}' "$service_id")" = true
           done
+      - name: Verify container isolation settings
+        run: |
+          set -euo pipefail
+          for service in postgres valkey migrate api worker beat web; do
+            service_id="$(docker compose ps --all --quiet "$service")"
+            test -n "$service_id"
+            user="$(docker inspect --format '{{.Config.User}}' "$service_id")"
+            test -n "$user"
+            test "${user%%:*}" != root
+            test "${user%%:*}" != 0
+            test "$(docker inspect --format '{{.HostConfig.ReadonlyRootfs}}' "$service_id")" = true
+            docker inspect --format '{{json .HostConfig.CapDrop}}' "$service_id" | grep -q '"ALL"'
+            docker inspect --format '{{json .HostConfig.SecurityOpt}}' "$service_id" | grep -q 'no-new-privileges'
+            test "$(docker inspect --format '{{.HostConfig.Memory}}' "$service_id")" -gt 0
+            test "$(docker inspect --format '{{.HostConfig.NanoCpus}}' "$service_id")" -gt 0
+            test "$(docker inspect --format '{{.HostConfig.PidsLimit}}' "$service_id")" -gt 0
+          done
       - name: Check web, deep links and API behind the proxy
         run: |
           set -euo pipefail
@@ -169,3 +195,14 @@ jobs:
         run: docker build -t codesentinel-backend:ci backend
       - name: Build web image
         run: docker build -t codesentinel-web:ci frontend
+      - name: Scan built images for fixable high and critical vulnerabilities
+        env:
+          TRIVY_IMAGE: aquasec/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+        run: |
+          set -euo pipefail
+          scan_dir="$RUNNER_TEMP/image-scan"
+          mkdir -p "$scan_dir/cache"
+          for service in backend web; do
+            docker image save "codesentinel-$service:ci" -o "$scan_dir/$service.tar"
+            docker run --rm +              -v "$scan_dir:/scan:ro" -v "$scan_dir/cache:/root/.cache/trivy" +              "$TRIVY_IMAGE" image --input "/scan/$service.tar" --scanners vuln +              --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
+          done
