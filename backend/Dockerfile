@@ -1,5 +1,5 @@
-# syntax=docker/dockerfile:1
-# CodeSentinel backend image (API and, from Phase 2, the worker).
+# syntax=docker/dockerfile:1.7
+# CodeSentinel backend image: API, worker and beat.
 # Base image pinned by digest for reproducible builds (ADR-0008).
 ARG PYTHON_IMAGE=python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90
 
@@ -12,7 +12,18 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_PROJECT_ENVIRONMENT=/opt/venv
 WORKDIR /src
 COPY pyproject.toml uv.lock ./
-RUN uv sync --locked --no-dev --no-install-project
+# Runtime dependencies plus the scanner tools (Bandit, Ruff), all from uv.lock.
+RUN uv sync --locked --no-default-groups --group scanners --no-install-project
+
+# --- gitleaks: pinned release, verified against its published SHA-256 --------
+FROM ${PYTHON_IMAGE} AS gitleaks
+ARG GITLEAKS_VERSION=8.30.1
+ADD --checksum=sha256:551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb \
+    https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz \
+    /tmp/gitleaks.tar.gz
+RUN tar -xzf /tmp/gitleaks.tar.gz -C /usr/local/bin gitleaks \
+ && chmod 0755 /usr/local/bin/gitleaks \
+ && /usr/local/bin/gitleaks version
 
 # --- runtime stage ------------------------------------------------------------
 FROM ${PYTHON_IMAGE} AS runtime
@@ -25,6 +36,7 @@ RUN groupadd --system --gid 10001 app \
  && chown app:app /workspaces \
  && chmod 0700 /workspaces
 COPY --from=build /opt/venv /opt/venv
+COPY --from=gitleaks /usr/local/bin/gitleaks /usr/local/bin/gitleaks
 WORKDIR /app
 COPY --chown=root:root alembic.ini ./
 COPY --chown=root:root migrations ./migrations
