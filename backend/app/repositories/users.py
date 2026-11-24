@@ -10,8 +10,10 @@ def normalize_email(email: str) -> str:
     return email.strip().lower()
 
 
-def get_by_email(db: Session, email: str) -> User | None:
+def get_by_email(db: Session, email: str, *, lock: bool = False) -> User | None:
     stmt = select(User).where(func.lower(User.email) == normalize_email(email))
+    if lock:
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
     return db.scalars(stmt).one_or_none()
 
 

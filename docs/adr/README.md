@@ -24,3 +24,4 @@ Use [0000-template.md](0000-template.md) for new records.
 | [0014](0014-ai-provider-claude.md) | AI review with Claude via the Anthropic SDK | Accepted |
 | [0015](0015-frontend-architecture.md) | Same-origin React SPA behind nginx | Accepted |
 | [0016](0016-finding-management-and-sarif.md) | Tracked issue status, history and SARIF | Accepted |
+| [0017](0017-analyzer-sandbox.md) | Offline analyzer isolation | Proposed |

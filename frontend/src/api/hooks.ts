@@ -80,6 +80,7 @@ export function useScan(id: string) {
   return useQuery({
     queryKey: ["scan", id],
     queryFn: () => api<Scan>(`/scans/${encodeURIComponent(id)}`),
+    retry: (count, error) => count < 3 && !(error instanceof ApiError && error.status < 500),
     refetchInterval: (query) =>
       query.state.data && ACTIVE.has(query.state.data.status) ? POLL_MS : false,
   });

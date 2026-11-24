@@ -61,6 +61,15 @@ Requires session and CSRF header. Deletes the session server-side.
 - `200` → current user
 - `401`
 
+### `POST /auth/change-password`
+
+Requires the session cookie and matching `X-CSRF-Token`. Send
+`{"current_password":"...","new_password":"..."}`. The new password must
+meet the registration policy. Success returns `204`, revokes every session
+for this account and clears the caller's cookies. Invalid credentials or a
+missing session return `401`. Invalid CSRF returns `403`, an invalid body
+`422`, and an exceeded per-user budget `429` with `Retry-After`.
+
 ## Scans
 
 ### `POST /scans`
@@ -329,6 +338,7 @@ matching the session's `cs_csrf` cookie. Status can be `open`, `resolved`,
 | `403` | Missing or invalid CSRF token. |
 | `404` | Missing, foreign, or mismatched scan/finding pair. |
 | `422` | Invalid UUID, missing body fields, unknown status, or invalid reason. |
+| `429` | Per-user finding update budget exceeded. |
 
 Actual changes store the redacted reason and status history in one
 transaction. The status applies to the tracked issue across scans. A
@@ -340,7 +350,7 @@ risks stay dismissed. Stored risk scores remain snapshots.
 
 Requires a session cookie. Returns the tracked issue's history across scans,
 newest first. An issue with no changes returns `[]`.
-Use `limit` (1–100, default 20) and `offset` (default 0) to page results.
+Use `limit` (1–100, default 20) and `offset` (0–100,000, default 0) to page results.
 Each item contains `id`, `old_status`, `new_status`, redacted `reason`,
 and `created_at`. A missing session returns `401`, a missing, foreign, or
 mismatched scan/finding pair returns `404`, and invalid parameters return `422`.
@@ -361,6 +371,7 @@ fingerprints. Evidence and AI output are omitted. See
 | `404` | Missing or foreign scan. |
 | `409` | No finished results. Body is `{"detail":"scan_not_finished"}`. |
 | `422` | Invalid scan UUID. |
+| `429` | Per-user download budget exceeded. The budget is shared by JSON reports, SBOM and SARIF. |
 
 ## Example (curl)
 

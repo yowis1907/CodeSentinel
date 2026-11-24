@@ -21,6 +21,12 @@ x-backend: &backend
     - no-new-privileges:true
   cap_drop:
     - ALL
+  deploy: &small-backend-limits
+    resources:
+      limits:
+        cpus: "0.5"
+        memory: 256M
+        pids: 128
 
 services:
   postgres:
@@ -31,6 +37,19 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-codesentinel}
     volumes:
       - pgdata:/var/lib/postgresql/data
+    user: "70:70"
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql:uid=70,gid=70,mode=0775
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+          pids: 128
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -45,6 +64,14 @@ services:
     # Redis-compatible broker and rate-limit store (ADR-0010). Not published.
     image: valkey/valkey:8-alpine@sha256:9971099af41c36e887aabdfe22b80c0fe45df949163dfc9cb434febc57cfc3fc
     command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    user: "999:1000"
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /data:uid=999,gid=1000,mode=0750
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    deploy: *small-backend-limits
     healthcheck:
       test: ["CMD", "valkey-cli", "ping"]
       interval: 5s
@@ -67,6 +94,7 @@ services:
       # Trust X-Forwarded-For from the web proxy. The API port is published on
       # localhost only, so no other host can reach it to forge the header.
       FORWARDED_ALLOW_IPS: "*"
+      PGAPPNAME: codesentinel-api
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -79,6 +107,7 @@ services:
         limits:
           cpus: "1.0"
           memory: 512M
+          pids: 128
     restart: unless-stopped
 
   worker:
@@ -116,6 +145,8 @@ services:
     # Built UI + reverse proxy: the browser talks to one origin (ADR-0015).
     build: ./frontend
     image: codesentinel-web:dev
+    environment:
+      CS_ENVIRONMENT: ${CS_ENVIRONMENT:-development}
     depends_on:
       api:
         condition: service_healthy
@@ -133,6 +164,7 @@ services:
         limits:
           cpus: "0.5"
           memory: 128M
+          pids: 64
     restart: unless-stopped
 
 volumes:

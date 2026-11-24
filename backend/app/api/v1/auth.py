@@ -11,7 +11,7 @@ from app.api.deps import (
 )
 from app.core.config import Settings
 from app.core.rate_limit import hashed
-from app.schemas.auth import LoginRequest, RegisterRequest, UserOut
+from app.schemas.auth import LoginRequest, PasswordChangeRequest, RegisterRequest, UserOut
 from app.services import auth as auth_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -91,3 +91,24 @@ def logout(auth: AuthDep, response: Response, db: DbDep, settings: SettingsDep) 
 @router.get("/me")
 def me(auth: AuthDep) -> UserOut:
     return UserOut.model_validate(auth.user)
+
+
+@router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)
+def change_password(
+    body: PasswordChangeRequest,
+    auth: AuthDep,
+    response: Response,
+    db: DbDep,
+    settings: SettingsDep,
+    limiter: RateLimiterDep,
+) -> None:
+    enforce_rate_limit(
+        limiter, "password-change", str(auth.user.id), settings.rate_limit_credential_change_user
+    )
+    try:
+        auth_service.change_password(
+            db, user=auth.user, current=body.current_password, new=body.new_password
+        )
+    except auth_service.InvalidCredentialsError as exc:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, INVALID_CREDENTIALS) from exc
+    _clear_session_cookies(response, settings)

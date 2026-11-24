@@ -1,0 +1,50 @@
+name: E2E
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: Offline Playwright E2E
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      COMPOSE_FILE: docker-compose.yml:docker-compose.e2e.yml
+      E2E_WEB_ENVIRONMENT: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install locked browser test tooling
+        working-directory: frontend
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+      - name: Start offline stack
+        run: |
+          sed "s/change-me-to-a-long-random-value/$(openssl rand -hex 24)/" .env.example > .env
+          docker compose up -d --build --wait --wait-timeout 180 api web
+          docker compose up -d --no-deps --no-build worker
+      - name: Playwright
+        working-directory: frontend
+        run: npm run test:e2e
+      - name: Upload browser trace and screenshots
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-failure
+          path: e2e/test-results
+          retention-days: 7
+      - name: Stop throwaway stack
+        if: always()
+        run: docker compose down -v

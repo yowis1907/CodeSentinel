@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1.7
 # CodeSentinel backend image: API, worker and beat.
 # Base image pinned by digest for reproducible builds (ADR-0008).
-ARG PYTHON_IMAGE=python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90
+ARG PYTHON_IMAGE=python:3.13-slim@sha256:7249d5587b78209a006dc4a3b5340678f84ea729239193aa559962cd8c1fce50
+ARG GO_IMAGE=golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280
 
 # --- build stage: resolve locked dependencies into a virtualenv -------------
 FROM ${PYTHON_IMAGE} AS build
@@ -15,15 +16,14 @@ COPY pyproject.toml uv.lock ./
 # Runtime dependencies plus the scanner tools (Bandit, Ruff), all from uv.lock.
 RUN uv sync --locked --no-default-groups --group scanners --no-install-project
 
-# --- gitleaks: pinned release, verified against its published SHA-256 --------
-FROM ${PYTHON_IMAGE} AS gitleaks
+# --- gitleaks: upstream source with patched, checksum-locked dependencies ---
+FROM ${GO_IMAGE} AS gitleaks
 ARG GITLEAKS_VERSION=8.30.1
-ADD --checksum=sha256:551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb \
-    https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz \
-    /tmp/gitleaks.tar.gz
-RUN tar -xzf /tmp/gitleaks.tar.gz -C /usr/local/bin gitleaks \
- && chmod 0755 /usr/local/bin/gitleaks \
- && /usr/local/bin/gitleaks version
+WORKDIR /src
+COPY scanner-build/gitleaks/go.mod scanner-build/gitleaks/go.sum ./
+ENV CGO_ENABLED=0 GOTOOLCHAIN=local
+RUN go build -mod=readonly -trimpath -ldflags="-s -w -X=github.com/zricethezav/gitleaks/v8/version.Version=${GITLEAKS_VERSION}" -o /usr/local/bin/gitleaks github.com/zricethezav/gitleaks/v8
+RUN test "$(/usr/local/bin/gitleaks version)" = "${GITLEAKS_VERSION}"
 
 # --- osv-scanner and syft: pinned releases, verified against published SHA-256 --
 FROM ${PYTHON_IMAGE} AS depscanners
@@ -45,6 +45,8 @@ FROM ${PYTHON_IMAGE} AS runtime
 ENV PATH="/opt/venv/bin:${PATH}" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
+# The runtime uses the locked virtualenv and needs no system package installer.
+RUN python -m pip uninstall --yes pip && rm -r /usr/local/lib/python3.13/ensurepip
 RUN groupadd --system --gid 10001 app \
  && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app \
  && mkdir /workspaces \

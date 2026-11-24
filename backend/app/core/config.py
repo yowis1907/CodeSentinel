@@ -69,6 +69,9 @@ class Settings(BaseSettings):
     rate_limit_register_ip: str = "10/3600"
     rate_limit_scan_create_user: str = "20/3600"
     rate_limit_ai_review_user: str = "10/86400"
+    rate_limit_finding_update_user: str = "60/60"
+    rate_limit_download_user: str = "60/60"
+    rate_limit_credential_change_user: str = "5/900"
 
     # Opt-in AI review (ADR-0007). Disabled unless an API key is configured.
     anthropic_api_key: SecretStr | None = None

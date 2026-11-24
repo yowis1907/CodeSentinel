@@ -81,12 +81,16 @@ fix is implemented and tested.
 
 - Progress updates by polling every 2 seconds, not push.
 - The UI needs JavaScript; there is no server-rendered fallback.
-- Accessibility was checked with axe in tests (without colour contrast) and by
-  hand in one browser; no screen-reader testing has been done yet.
-- End-to-end browser tests (Playwright) are planned for Phase 8; the browser
-  checks so far were manual.
+- Chromium E2E tests include axe colour contrast checks. Screen-reader and
+  cross-browser testing are still pending.
+- Browser fixtures simulate GitHub and OSV. Those contracts still need
+  separate integration coverage.
 
 ## Scope
+
+- Offline analyzer process isolation is proposed in ADR-0017. Current
+  analyzers share the worker's filesystem and network.
+- Production requires HTTPS termination for secure cookies and HSTS.
 
 - Public GitHub repositories only.
 - Exact commit scans require a branch tip or a commit in the default branch

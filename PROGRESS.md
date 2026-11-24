@@ -31,10 +31,22 @@ Implemented phases of the roadmap (README → Roadmap):
   owner-only history is available in the API and UI, and exact SHAs require
   repository branch evidence. Compose smoke separates health and process
   checks, and CodeQL can read workflow run metadata. See ADR-0016.
+- **Phase 8 (outside ADR-0017):** offline Compose browser coverage, manual k6
+  baseline, bounded API requests and throttles, session revocation on password
+  change, container restrictions, and CI dependency, secret and image checks.
+  See [security self-review](docs/SECURITY_AUDIT.md) and
+  [load baseline](docs/PERFORMANCE.md).
 
-Last verified (2026-11-25, Phase 7 review): backend 323 tests passed,
-frontend 28 passed, and lint, format, type checks and build passed. Compose
-2.38.2 reproduced the old smoke failure and passed the split checks.
+Last locally verified (2026-11-25, Phase 8): 330 backend tests, 28 frontend
+unit tests and 4 Chromium tests passed. Lint, format, type checks and build
+passed. All seven Compose service restrictions and a fresh database startup
+passed. k6 recorded 0/359 endpoint errors and 10 of 15 database connections.
+
+Phase 8 pre-merge [CI](https://github.com/yowis1907/CodeSentinel/actions/runs/45501313072)
+and [E2E](https://github.com/yowis1907/CodeSentinel/actions/runs/45501312883)
+passed, including image scans after the package patches. The separate
+[CodeQL run](https://github.com/yowis1907/CodeSentinel/actions/runs/45501312913)
+still failed at upload because this private repo has code scanning disabled.
 
 GitHub [CI](https://github.com/yowis1907/CodeSentinel/actions/runs/45494351408)
 passed all jobs on merge commit `1ae4633`, including the Compose smoke test.
@@ -44,8 +56,11 @@ code scanning is disabled on this private personal repository.
 
 ## Next
 
-- **Phase 8:** hardening, Playwright end-to-end tests, a security self-review
-  and load tests. Start after the user's go-ahead.
+- **ADR-0017:** Claude onayı bekleniyor. Analyzer sandbox implementation is
+  paused at the proposed ADR. Other Phase 8 work can proceed.
+
+- Claude reviewed the Phase 7 fixes and the user approved the Phase 8
+  implementation scope. Review ADR-0017 before starting its sandbox work.
 - Verify a live SARIF upload when GitHub code scanning is available.
   See [GitHub code scanning](docs/GITHUB_CODE_SCANNING.md).
 - **Phase 9:** release; `DEPLOYMENT.md`.
@@ -81,5 +96,5 @@ code scanning is disabled on this private personal repository.
 
 ## Last update
 
-2026-11-25, GPT (Codex): Phase 7 review merged and pushed at `1ae4633`.
-CI passed, and CodeQL upload is blocked by the repository's code scanning setting.
+2026-11-25, GPT (Codex): Phase 8 pre-merge checks passed. Sandbox
+implementation awaits ADR-0017 approval.

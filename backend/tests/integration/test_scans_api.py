@@ -209,3 +209,29 @@ def test_report_of_unfinished_scan_is_a_conflict(client: TestClient) -> None:
     assert sarif.status_code == 409
     assert sarif.json() == {"detail": "scan_not_finished"}
     assert client.get("/api/v1/scans/invalid/sarif").status_code == 422
+
+
+def test_downloads_share_budget_and_history_offset_is_bounded(
+    client: TestClient, settings: Settings
+) -> None:
+    settings.rate_limit_download_user = "2/60"
+    csrf = signup_and_login(client, "alice@example.com")
+    scan_id = post_scan(client, csrf).json()["id"]
+    base = f"/api/v1/scans/{scan_id}"
+    assert client.get(f"{base}/report").status_code == 409
+    assert client.get(f"{base}/sarif").status_code == 409
+    throttled = client.get(f"{base}/sbom")
+    assert throttled.status_code == 429
+    assert int(throttled.headers["Retry-After"]) > 0
+    assert client.get(f"{base}/findings/{uuid.uuid4()}/history?offset=100001").status_code == 422
+
+
+def test_finding_updates_have_a_separate_budget(client: TestClient, settings: Settings) -> None:
+    settings.rate_limit_finding_update_user = "1/60"
+    csrf = signup_and_login(client, "alice@example.com")
+    scan_id = post_scan(client, csrf).json()["id"]
+    path = f"/api/v1/scans/{scan_id}/findings/{uuid.uuid4()}"
+    body = {"status": "resolved", "reason": "Fixture"}
+    headers = {"X-CSRF-Token": csrf}
+    assert client.patch(path, json=body, headers=headers).status_code == 404
+    assert client.patch(path, json=body, headers=headers).status_code == 429

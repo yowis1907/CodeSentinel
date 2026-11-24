@@ -3,7 +3,10 @@
 from collections.abc import Awaitable, Callable
 
 from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
+from app.api.body_limit import RequestBodyLimit
 from app.api.v1 import router as v1_router
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
@@ -29,6 +32,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
         openapi_url=None if settings.is_production else "/api/openapi.json",
     )
+    app.add_middleware(RequestBodyLimit)
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
+        public_errors = [
+            {key: error[key] for key in ("loc", "msg", "type")} for error in exc.errors()
+        ]
+        return JSONResponse({"detail": public_errors}, status_code=422)
 
     @app.middleware("http")
     async def security_headers(

@@ -24,6 +24,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
@@ -34,10 +35,11 @@ jobs:
       - name: Install dependencies (locked, incl. scanner group)
         run: uv sync --locked --python 3.13
 
-      - name: Install scanner binaries (checksum-verified)
+      - name: Audit locked Python dependencies
+        run: uv audit --locked --preview-features audit-command
+
+      - name: Install verified scanner binaries
         env:
-          GITLEAKS_VERSION: "8.30.1"
-          GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
           OSV_SCANNER_VERSION: "2.7.1"
           OSV_SCANNER_SHA256: "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8"
           SYFT_VERSION: "1.57.2"
@@ -46,10 +48,8 @@ jobs:
           set -euo pipefail
           bin="$RUNNER_TEMP/bin"
           mkdir -p "$bin"
-          curl -fsSL -o /tmp/gitleaks.tgz \
-            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tgz" | sha256sum --check --strict
-          tar -xzf /tmp/gitleaks.tgz -C "$bin" gitleaks
+          docker build --target gitleaks -t codesentinel-gitleaks:ci .
+          docker run --rm --entrypoint cat codesentinel-gitleaks:ci /usr/local/bin/gitleaks > "$bin/gitleaks"
           curl -fsSL -o "$bin/osv-scanner" \
             "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
           echo "${OSV_SCANNER_SHA256}  $bin/osv-scanner" | sha256sum --check --strict
@@ -62,6 +62,9 @@ jobs:
 
       - name: Ruff lint
         run: uv run ruff check --output-format=github .
+
+      - name: Scan CodeSentinel history for secrets
+        run: '"$CS_SCANNER_BIN_DIR/gitleaks" git --redact=100 --gitleaks-ignore-path ../.gitleaksignore ..'
 
       - name: Ruff format
         run: uv run ruff format --check .
@@ -100,6 +103,8 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install (locked, no install scripts)
         run: npm ci --ignore-scripts
+      - name: Audit locked npm dependencies
+        run: npm audit --audit-level=high
       - name: Lint
         run: npm run lint
       - name: Type check
@@ -136,6 +141,23 @@ jobs:
             test -n "$service_id"
             test "$(docker inspect --format '{{.State.Running}}' "$service_id")" = true
           done
+      - name: Verify container isolation settings
+        run: |
+          set -euo pipefail
+          for service in postgres valkey migrate api worker beat web; do
+            service_id="$(docker compose ps --all --quiet "$service")"
+            test -n "$service_id"
+            user="$(docker inspect --format '{{.Config.User}}' "$service_id")"
+            test -n "$user"
+            test "${user%%:*}" != root
+            test "${user%%:*}" != 0
+            test "$(docker inspect --format '{{.HostConfig.ReadonlyRootfs}}' "$service_id")" = true
+            docker inspect --format '{{json .HostConfig.CapDrop}}' "$service_id" | grep -q '"ALL"'
+            docker inspect --format '{{json .HostConfig.SecurityOpt}}' "$service_id" | grep -q 'no-new-privileges'
+            test "$(docker inspect --format '{{.HostConfig.Memory}}' "$service_id")" -gt 0
+            test "$(docker inspect --format '{{.HostConfig.NanoCpus}}' "$service_id")" -gt 0
+            test "$(docker inspect --format '{{.HostConfig.PidsLimit}}' "$service_id")" -gt 0
+          done
       - name: Check web, deep links and API behind the proxy
         run: |
           set -euo pipefail
@@ -160,7 +182,7 @@ jobs:
   docker:
     name: Docker image builds
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -169,3 +191,16 @@ jobs:
         run: docker build -t codesentinel-backend:ci backend
       - name: Build web image
         run: docker build -t codesentinel-web:ci frontend
+      - name: Scan built images for fixable high and critical vulnerabilities
+        env:
+          TRIVY_IMAGE: aquasec/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+        run: |
+          set -euo pipefail
+          scan_dir="$RUNNER_TEMP/image-scan"
+          mkdir -p "$scan_dir/cache"
+          for service in backend web; do
+            docker image save "codesentinel-$service:ci" -o "$scan_dir/$service.tar"
+            args=(--rm -v "$scan_dir:/scan:ro" -v "$scan_dir/cache:/root/.cache/trivy")
+            options=(--scanners vuln --timeout 10m --no-progress --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1)
+            docker run "${args[@]}" "$TRIVY_IMAGE" image --input "/scan/$service.tar" "${options[@]}"
+          done

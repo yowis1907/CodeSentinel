@@ -54,8 +54,34 @@ def test_register_normalizes_and_rejects_duplicate_email_case_insensitively(
 
 
 def test_register_rejects_weak_password(client: TestClient) -> None:
-    response = client.post("/api/v1/auth/register", json={"email": EMAIL, "password": "short"})
+    response = client.post("/api/v1/auth/register", json={"email": EMAIL, "password": "tiny-fixt"})
     assert response.status_code == 422
+    assert "tiny-fixt" not in response.text
+
+
+def test_password_change_revokes_all_sessions(client: TestClient) -> None:
+    register(client)
+    login(client)
+    old_cookie = client.cookies["cs_session"]
+    csrf = login(client)
+    body = {"current_password": PASSWORD, "new_password": "new fixture-only password"}
+    path = "/api/v1/auth/change-password"
+    assert client.post(path, json=body).status_code == 403
+    headers = {"X-CSRF-Token": csrf}
+    wrong = {**body, "current_password": "wrong fixture password"}
+    assert client.post(path, json=wrong, headers=headers).status_code == 401
+    assert client.get("/api/v1/auth/me").status_code == 200
+    assert client.post(path, json=body, headers=headers).status_code == 204
+    assert client.get("/api/v1/auth/me").status_code == 401
+    assert (
+        client.get("/api/v1/auth/me", headers={"Cookie": f"cs_session={old_cookie}"}).status_code
+        == 401
+    )
+    assert (
+        client.post("/api/v1/auth/login", json={"email": EMAIL, "password": PASSWORD}).status_code
+        == 401
+    )
+    login(client, password=body["new_password"])
 
 
 # --- login ------------------------------------------------------------------
