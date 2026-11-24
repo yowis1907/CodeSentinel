@@ -1,0 +1,132 @@
+"""Finding and tracked-issue data access. Read functions are scoped by user (T-WEB-1)."""
+
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy import Select, func, insert, or_, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.orm import Session
+
+from app.db.base import utcnow
+from app.models.finding import Finding, TrackedIssue
+from app.models.scan_job import ScanJob
+
+BATCH = 500
+
+
+def upsert_tracked_issues(
+    db: Session,
+    *,
+    user_id: uuid.UUID,
+    repository_id: uuid.UUID,
+    scan_id: uuid.UUID,
+    fingerprints: Sequence[str],
+) -> dict[str, uuid.UUID]:
+    """Create or touch tracked issues; existing statuses are preserved."""
+    ids: dict[str, uuid.UUID] = {}
+    now = utcnow()
+    for i in range(0, len(fingerprints), BATCH):
+        chunk = fingerprints[i : i + BATCH]
+        values = pg_insert(TrackedIssue).values(
+            [
+                {
+                    "id": uuid.uuid4(),
+                    "user_id": user_id,
+                    "repository_id": repository_id,
+                    "fingerprint": fp,
+                    "first_seen_scan_id": scan_id,
+                    "last_seen_scan_id": scan_id,
+                }
+                for fp in chunk
+            ]
+        )
+        upsert = values.on_conflict_do_update(
+            index_elements=["user_id", "repository_id", "fingerprint"],
+            set_={"last_seen_scan_id": scan_id, "updated_at": now},
+        ).returning(TrackedIssue.fingerprint, TrackedIssue.id)
+        for row in db.execute(upsert).all():
+            ids[row[0]] = row[1]
+    return ids
+
+
+def insert_findings(db: Session, rows: list[dict[str, Any]]) -> None:
+    for i in range(0, len(rows), BATCH):
+        db.execute(insert(Finding), rows[i : i + BATCH])
+
+
+@dataclass(frozen=True)
+class FindingFilter:
+    severities: Sequence[str] = ()
+    categories: Sequence[str] = ()
+    tools: Sequence[str] = ()
+    query: str | None = None
+
+
+def _escape_like(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _scoped(user_id: uuid.UUID, scan_id: uuid.UUID) -> Select[Finding, str]:
+    return (
+        select(Finding, TrackedIssue.status)
+        .join(ScanJob, ScanJob.id == Finding.scan_job_id)
+        .join(TrackedIssue, TrackedIssue.id == Finding.tracked_issue_id)
+        .where(ScanJob.id == scan_id, ScanJob.user_id == user_id)
+    )
+
+
+def list_for_scan(
+    db: Session,
+    *,
+    user_id: uuid.UUID,
+    scan_id: uuid.UUID,
+    flt: FindingFilter,
+    limit: int,
+    offset: int,
+) -> tuple[list[tuple[Finding, str]], int]:
+    stmt = _scoped(user_id, scan_id)
+    if flt.severities:
+        stmt = stmt.where(Finding.severity.in_(flt.severities))
+    if flt.categories:
+        stmt = stmt.where(Finding.category.in_(flt.categories))
+    if flt.tools:
+        stmt = stmt.where(Finding.tool.in_(flt.tools))
+    if flt.query:
+        pattern = f"%{_escape_like(flt.query)}%"
+        stmt = stmt.where(
+            or_(
+                Finding.title.ilike(pattern, escape="\\"),
+                Finding.file_path.ilike(pattern, escape="\\"),
+                Finding.rule_id.ilike(pattern, escape="\\"),
+            )
+        )
+    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+    rank = func.array_position(
+        func.string_to_array("critical,high,medium,low,info", ","), Finding.severity
+    )
+    rows = db.execute(
+        stmt.order_by(rank, Finding.file_path, Finding.line_start, Finding.id)
+        .limit(limit)
+        .offset(offset)
+    ).all()
+    return [(row[0], row[1]) for row in rows], int(total)
+
+
+def get_for_scan(
+    db: Session, *, user_id: uuid.UUID, scan_id: uuid.UUID, finding_id: uuid.UUID
+) -> tuple[Finding, str] | None:
+    row = db.execute(_scoped(user_id, scan_id).where(Finding.id == finding_id)).one_or_none()
+    return (row[0], row[1]) if row else None
+
+
+def facet_counts(db: Session, *, scan_id: uuid.UUID) -> dict[str, dict[str, int]]:
+    """Counts by severity and category. Caller must have authorized the scan."""
+    result: dict[str, dict[str, int]] = {}
+    for column, key in ((Finding.severity, "severity"), (Finding.category, "category")):
+        rows = db.execute(
+            select(column, func.count()).where(Finding.scan_job_id == scan_id).group_by(column)
+        ).all()
+        result[key] = {str(k): int(v) for k, v in rows}
+    return result

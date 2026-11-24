@@ -1,8 +1,10 @@
 import uuid
+from enum import StrEnum
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
 
+from app.analyzers.models import Category, Severity
 from app.api.deps import (
     AuthDep,
     DbDep,
@@ -12,11 +14,20 @@ from app.api.deps import (
     SettingsDep,
     enforce_rate_limit,
 )
+from app.repositories import findings as finding_repo
 from app.repositories import scans as scan_repo
+from app.repositories.findings import FindingFilter
+from app.schemas.findings import FindingOut, FindingPage
 from app.schemas.scans import ScanCreateRequest, ScanOut, ScanPage
 from app.services import scans as scan_service
 
 router = APIRouter(prefix="/scans", tags=["scans"])
+
+
+class ToolName(StrEnum):
+    BANDIT = "bandit"
+    GITLEAKS = "gitleaks"
+    RUFF = "ruff"
 
 
 @router.post("", status_code=status.HTTP_202_ACCEPTED)
@@ -73,3 +84,45 @@ def get_scan(scan_id: uuid.UUID, auth: AuthDep, db: DbDep) -> ScanOut:
     if job is None:  # also for other users' scans (T-WEB-1)
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
     return ScanOut.from_job(job)
+
+
+@router.get("/{scan_id}/findings")
+def list_findings(
+    scan_id: uuid.UUID,
+    auth: AuthDep,
+    db: DbDep,
+    severity: Annotated[list[Severity] | None, Query()] = None,
+    category: Annotated[list[Category] | None, Query()] = None,
+    tool: Annotated[list[ToolName] | None, Query()] = None,
+    q: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
+) -> FindingPage:
+    if scan_repo.get_for_user(db, user_id=auth.user.id, job_id=scan_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+    flt = FindingFilter(
+        severities=[s.value for s in severity or []],
+        categories=[c.value for c in category or []],
+        tools=[t.value for t in tool or []],
+        query=q,
+    )
+    rows, total = finding_repo.list_for_scan(
+        db, user_id=auth.user.id, scan_id=scan_id, flt=flt, limit=limit, offset=offset
+    )
+    return FindingPage(
+        items=[FindingOut.from_row(f, s) for f, s in rows],
+        total=total,
+        limit=limit,
+        offset=offset,
+        counts=finding_repo.facet_counts(db, scan_id=scan_id),
+    )
+
+
+@router.get("/{scan_id}/findings/{finding_id}")
+def get_finding(scan_id: uuid.UUID, finding_id: uuid.UUID, auth: AuthDep, db: DbDep) -> FindingOut:
+    row = finding_repo.get_for_scan(
+        db, user_id=auth.user.id, scan_id=scan_id, finding_id=finding_id
+    )
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+    return FindingOut.from_row(*row)

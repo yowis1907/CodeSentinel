@@ -1,7 +1,7 @@
-"""Worker-side scan pipeline: download -> extract -> inventory -> persist.
+"""Worker-side scan pipeline: download -> extract -> inventory -> analyze -> persist.
 
 Plain functions with injected dependencies, so tests can run the full pipeline
-without a broker. Analyzers are added in Phase 3.
+without a broker.
 """
 
 import logging
@@ -14,6 +14,9 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.analyzers.base import Analyzer, AnalyzerContext
+from app.analyzers.models import AnalyzerResult, AnalyzerStatus
+from app.analyzers.registry import default_analyzers
 from app.core.config import Settings
 from app.db.base import utcnow
 from app.ingestion.errors import IngestionError, TransientIngestionError
@@ -22,12 +25,14 @@ from app.ingestion.github import GitHubClient
 from app.ingestion.inventory import build_inventory
 from app.models.scan_job import ScanJob, ScanStatus
 from app.repositories import scans as scan_repo
+from app.services import findings as findings_service
 
 logger = logging.getLogger(__name__)
 
 SessionFactory = Callable[[], AbstractContextManager[Session]]
 
-COVERAGE_VERSION = 1
+COVERAGE_VERSION = 2
+_INCOMPLETE = (AnalyzerStatus.FAILED, AnalyzerStatus.TIMEOUT)
 
 
 class RetryScanError(Exception):
@@ -59,6 +64,7 @@ def run_scan(
     github: GitHubClient,
     settings: Settings,
     final_attempt: bool = True,
+    analyzers: list[Analyzer] | None = None,
 ) -> None:
     with session_factory() as db:
         job = scan_repo.get_internal(db, job_id, for_update=True)
@@ -78,7 +84,7 @@ def run_scan(
         try:
             shutil.rmtree(workspace, ignore_errors=True)
             workspace.mkdir(parents=True)
-            _execute(db, job, workspace, github=github, settings=settings)
+            _execute(db, job, workspace, github=github, settings=settings, analyzers=analyzers)
         except IngestionError as exc:
             _finish(db, job, status=ScanStatus.FAILED, error_code=exc.code)
         except TransientIngestionError as exc:
@@ -99,7 +105,13 @@ def run_scan(
 
 
 def _execute(
-    db: Session, job: ScanJob, workspace: Path, *, github: GitHubClient, settings: Settings
+    db: Session,
+    job: ScanJob,
+    workspace: Path,
+    *,
+    github: GitHubClient,
+    settings: Settings,
+    analyzers: list[Analyzer] | None,
 ) -> None:
     repo = job.repository
     archive = workspace / "repository.tar.gz"
@@ -118,17 +130,33 @@ def _execute(
     _set_progress(db, job, 60)
 
     inventory = build_inventory(source, max_file_bytes=settings.max_analyzed_file_bytes)
-    _set_progress(db, job, 90)
+    _set_progress(db, job, 65)
 
+    ctx = AnalyzerContext(
+        source=source, settings=settings, analyzable_python_files=inventory.analyzable_files
+    )
+    results: list[AnalyzerResult] = []
+    selected = analyzers if analyzers is not None else default_analyzers()
+    for index, analyzer in enumerate(selected, start=1):
+        results.append(analyzer.run(ctx))
+        _set_progress(db, job, 65 + int(30 * index / max(len(selected), 1)))
+
+    # Findings, coverage and final status are committed together, so a crash
+    # never leaves half a result visible (DATABASE_DESIGN.md "Transactions").
+    summary = findings_service.persist(db, job, results)
+    incomplete = [r.name for r in results if r.status in _INCOMPLETE]
+    job.tool_versions = {r.name: r.version for r in results if r.version}
     job.coverage = {
         "version": COVERAGE_VERSION,
         "download_bytes": downloaded,
         "extraction": extraction.as_dict(),
         "inventory": inventory.as_dict(),
-        # Filled by analyzers from Phase 3. Empty means no analysis ran yet.
-        "analyzers": {},
+        "analyzers": {r.name: r.coverage_entry() for r in results},
+        "incomplete_analyzers": incomplete,
+        "findings": summary,
     }
-    _finish(db, job, status=ScanStatus.COMPLETED, error_code=None)
+    status = ScanStatus.PARTIAL if incomplete else ScanStatus.COMPLETED
+    _finish(db, job, status=status, error_code="analyzer_failed" if incomplete else None)
 
 
 def fail_stale_scans(db: Session, settings: Settings) -> int:
