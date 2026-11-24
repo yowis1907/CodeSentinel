@@ -8,6 +8,7 @@ Hardening (ADR-0011, ADR-0012):
 Network use: package names and versions go to api.osv.dev and api.deps.dev.
 """
 
+import re
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -48,7 +49,7 @@ def severity_from_score(score: str | None) -> Severity | None:
 
 
 def fixed_versions(vulns: list[dict[str, Any]], package: str) -> list[str]:
-    """All ECOSYSTEM 'fixed' events for this package across the group's records."""
+    """Collect version fixes, excluding Git commit hashes."""
     found: set[str] = set()
     for vuln in vulns:
         for affected in vuln.get("affected") or []:
@@ -56,7 +57,7 @@ def fixed_versions(vulns: list[dict[str, Any]], package: str) -> list[str]:
             if name and name != package.lower():
                 continue
             for rng in affected.get("ranges") or []:
-                if rng.get("type") != "ECOSYSTEM":
+                if rng.get("type") not in ("ECOSYSTEM", "SEMVER"):
                     continue
                 found.update(str(e["fixed"]) for e in rng.get("events") or [] if "fixed" in e)
     return sorted(found, key=_version_key)
@@ -69,21 +70,81 @@ def _version_key(v: str) -> tuple[int, Version | str]:
         return (1, v)
 
 
-def next_safe_version(current: str, fixed: list[str]) -> str | None:
-    """Smallest fixed version above ``current``; None if not determinable."""
+def _ordered_version(value: str, ecosystem: str) -> Version:
+    if ecosystem != "PyPI" and not re.fullmatch(r"(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}", value):
+        raise InvalidVersion(value)
+    return Version(value)
+
+
+def _clears_advisory(
+    record: dict[str, Any], package: str, ecosystem: str, candidate: Version
+) -> bool:
+    affected_ranges = [
+        affected
+        for affected in record.get("affected") or []
+        if (affected.get("package") or {}).get("name", "").lower() == package.lower()
+        and (affected.get("package") or {}).get("ecosystem") == ecosystem
+    ]
+    if not affected_ranges:
+        return False
+    for affected in affected_ranges:
+        ranges = [r for r in affected.get("ranges") or [] if r.get("type") != "GIT"]
+        if not ranges or any(
+            _ordered_version(v, ecosystem) == candidate for v in affected.get("versions") or []
+        ):
+            return False
+        if not all(_range_clears(rng, ecosystem, candidate) for rng in ranges):
+            return False
+    return True
+
+
+def _range_clears(rng: dict[str, Any], ecosystem: str, candidate: Version) -> bool:
+    range_type = rng.get("type")
+    if range_type != "SEMVER" and not (range_type == "ECOSYSTEM" and ecosystem == "PyPI"):
+        return False
+    ordering = "" if range_type == "SEMVER" else ecosystem
+    _ordered_version(str(candidate), ordering)
+    events = rng.get("events") or []
+    if not any("fixed" in event for event in events):
+        return False
+    timeline = []
+    for event in events:
+        if len(event) != 1:
+            return False
+        kind, value = next(iter(event.items()))
+        if kind not in ("introduced", "fixed"):
+            return False
+        boundary = (
+            None if kind == "introduced" and value == "0" else _ordered_version(value, ordering)
+        )
+        timeline.append((boundary, kind))
+    active = False
+    for boundary, kind in sorted(timeline, key=lambda event: (event[0] is not None, event[0])):
+        if boundary is None or boundary <= candidate:
+            active = kind == "introduced"
+    return not active
+
+
+def next_safe_version(
+    current: str, records: list[dict[str, Any]], package: str, ecosystem: str
+) -> str | None:
+    """Return a recorded fix that clears every reported advisory, if provable."""
+    if not records:
+        return None
     try:
-        cur = Version(current)
+        installed = _ordered_version(current, ecosystem)
     except InvalidVersion:
         return None
-    candidates = []
-    for v in fixed:
+    for version in fixed_versions(records, package):
         try:
-            parsed = Version(v)
+            candidate = _ordered_version(version, ecosystem)
+            if candidate > installed and all(
+                _clears_advisory(record, package, ecosystem, candidate) for record in records
+            ):
+                return version
         except InvalidVersion:
             continue
-        if parsed > cur:
-            candidates.append(parsed)
-    return str(min(candidates)) if candidates else None
+    return None
 
 
 class OsvScannerAnalyzer(Analyzer):
@@ -162,6 +223,7 @@ class OsvScannerAnalyzer(Analyzer):
             "purl": f"pkg:{ecosystem.lower()}/{name}@{version}" if ecosystem and version else None,
             "is_direct": facts.is_direct,
             "is_pinned": facts.is_pinned,
+            "scope": facts.scope.value,
             "manifest_path": source_file,
             "licenses": licenses,
             "license_category": category.value,
@@ -174,16 +236,16 @@ class OsvScannerAnalyzer(Analyzer):
             if not records:
                 continue
             finding, vuln = self._vulnerability(
-                name, version, facts.is_pinned, group, records, source_file
+                name, version, ecosystem, facts.is_pinned, group, records, source_file
             )
+            # Read by the risk model (ADR-0013): development-only packages weigh less.
+            finding.details["scope"] = facts.scope.value
             findings.append(finding)
             dep["vulnerabilities"].append(vuln)
 
-        # One version that clears every known vulnerability with a recorded fix.
-        safe_versions = [
-            v["next_safe_version"] for v in dep["vulnerabilities"] if v["next_safe_version"]
-        ]
-        dep["recommended_version"] = max(safe_versions, key=_version_key) if safe_versions else None
+        dep["recommended_version"] = next_safe_version(
+            version, list(vulns_by_id.values()), name, ecosystem
+        )
 
         concern = CONCERN.get(category)
         if concern is not None:
@@ -196,6 +258,7 @@ class OsvScannerAnalyzer(Analyzer):
     def _vulnerability(
         name: str,
         version: str,
+        ecosystem: str,
         pinned: bool,
         group: dict[str, Any],
         records: list[dict[str, Any]],
@@ -212,15 +275,14 @@ class OsvScannerAnalyzer(Analyzer):
         score = group.get("max_severity") or None
         severity = severity_from_score(score) or Severity.MEDIUM
         fixed = fixed_versions(records, name)
-        safe = next_safe_version(version, fixed)
+        safe = next_safe_version(version, records, name, ecosystem)
 
         if safe:
             remediation = (
-                f"Upgrade {name} to {safe} or later "
-                f"(first fixed version above {version} per OSV data)."
+                f"Check {name} {safe} as an upgrade candidate for this advisory (per OSV data)."
             )
         elif fixed:
-            remediation = f"Upgrade {name} to a fixed version: {', '.join(fixed[:8])}."
+            remediation = f"Review recorded fixes for {name}: {', '.join(fixed[:8])}."
         else:
             remediation = (
                 f"No fixed version is recorded in OSV for {name}; "

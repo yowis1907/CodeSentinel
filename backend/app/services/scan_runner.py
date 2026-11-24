@@ -12,8 +12,11 @@ from datetime import timedelta
 from pathlib import Path
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.ai.client import AiClient
+from app.ai.review import PROMPT_VERSION, ReviewResult, run_review
 from app.analyzers.base import Analyzer, AnalyzerContext
 from app.analyzers.models import AnalyzerResult, AnalyzerStatus
 from app.analyzers.registry import default_analyzers
@@ -23,16 +26,19 @@ from app.ingestion.errors import IngestionError, TransientIngestionError
 from app.ingestion.extract import extract_tarball
 from app.ingestion.github import GitHubClient
 from app.ingestion.inventory import build_inventory
+from app.models.ai_review import AiReview
+from app.models.finding import Finding, TrackedIssue
 from app.models.scan_job import ScanJob, ScanStatus
 from app.repositories import scans as scan_repo
 from app.services import dependencies as dependencies_service
 from app.services import findings as findings_service
+from app.services import risk as risk_service
 
 logger = logging.getLogger(__name__)
 
 SessionFactory = Callable[[], AbstractContextManager[Session]]
 
-COVERAGE_VERSION = 3
+COVERAGE_VERSION = 4
 _INCOMPLETE = (AnalyzerStatus.FAILED, AnalyzerStatus.TIMEOUT)
 
 
@@ -66,6 +72,7 @@ def run_scan(
     settings: Settings,
     final_attempt: bool = True,
     analyzers: list[Analyzer] | None = None,
+    ai_client: AiClient | None = None,
 ) -> None:
     with session_factory() as db:
         job = scan_repo.get_internal(db, job_id, for_update=True)
@@ -85,7 +92,15 @@ def run_scan(
         try:
             shutil.rmtree(workspace, ignore_errors=True)
             workspace.mkdir(parents=True)
-            _execute(db, job, workspace, github=github, settings=settings, analyzers=analyzers)
+            _execute(
+                db,
+                job,
+                workspace,
+                github=github,
+                settings=settings,
+                analyzers=analyzers,
+                ai_client=ai_client,
+            )
         except IngestionError as exc:
             _finish(db, job, status=ScanStatus.FAILED, error_code=exc.code)
         except TransientIngestionError as exc:
@@ -113,6 +128,7 @@ def _execute(
     github: GitHubClient,
     settings: Settings,
     analyzers: list[Analyzer] | None,
+    ai_client: AiClient | None,
 ) -> None:
     repo = job.repository
     archive = workspace / "repository.tar.gz"
@@ -142,13 +158,24 @@ def _execute(
         results.append(analyzer.run(ctx))
         _set_progress(db, job, 65 + int(30 * index / max(len(selected), 1)))
 
-    # Findings, coverage and final status are committed together, so a crash
-    # never leaves half a result visible (DATABASE_DESIGN.md "Transactions").
-    summary = findings_service.persist(db, job, results)
+    # Opt-in AI review runs before anything is written, so no transaction stays
+    # open during the model call; it needs the workspace for code excerpts.
+    ai_result = _ai_review(job, results, source, settings, ai_client)
+    to_persist = list(results)
+    if ai_result is not None and ai_result.observations:
+        to_persist.append(
+            AnalyzerResult(
+                name="ai-review", status=AnalyzerStatus.OK, findings=ai_result.observations
+            )
+        )
+
+    # Findings, coverage, scores and final status are committed together, so a
+    # crash never leaves half a result visible (DATABASE_DESIGN.md "Transactions").
+    summary = findings_service.persist(db, job, to_persist)
     dependency_summary = dependencies_service.persist(db, job, results)
     incomplete = [r.name for r in results if r.status in _INCOMPLETE]
     job.tool_versions = {r.name: r.version for r in results if r.version}
-    job.coverage = {
+    coverage: dict[str, object] = {
         "version": COVERAGE_VERSION,
         "download_bytes": downloaded,
         "extraction": extraction.as_dict(),
@@ -158,8 +185,65 @@ def _execute(
         "findings": summary,
         "dependencies": dependency_summary,
     }
+    if ai_result is not None:
+        coverage["ai_review"] = ai_result.coverage_entry()
+        _store_ai_review(db, job, ai_result)
+    job.coverage = coverage
+    db.flush()
+    risk = risk_service.score_job(db, job)
+    job.coverage = {**coverage, "risk": risk.as_dict()}
     status = ScanStatus.PARTIAL if incomplete else ScanStatus.COMPLETED
     _finish(db, job, status=status, error_code="analyzer_failed" if incomplete else None)
+
+
+def _ai_review(
+    job: ScanJob,
+    results: list[AnalyzerResult],
+    source: Path,
+    settings: Settings,
+    ai_client: AiClient | None,
+) -> ReviewResult | None:
+    if not job.ai_enabled:
+        return None
+    if ai_client is None:
+        return ReviewResult(status="error", error="ai_not_configured")
+    findings = list(findings_service.deduplicate(results).values())
+    try:
+        return run_review(findings, source, ai_client, limit=settings.ai_max_findings)
+    except Exception:  # the optional AI step must never fail the scan
+        logger.exception("ai review crashed", extra={"scan_id": str(job.id)})
+        return ReviewResult(status="error", error="internal_error")
+
+
+def _store_ai_review(db: Session, job: ScanJob, result: ReviewResult) -> None:
+    db.flush()
+    ids_by_fingerprint = dict(
+        db.execute(
+            select(TrackedIssue.fingerprint, Finding.id)
+            .join(Finding, Finding.tracked_issue_id == TrackedIssue.id)
+            .where(Finding.scan_job_id == job.id)
+        ).all()
+    )
+    reviews = [
+        {"finding_id": str(ids_by_fingerprint[fp]), **review}
+        for fp, review in result.reviews.items()
+        if fp in ids_by_fingerprint
+    ]
+    db.add(
+        AiReview(
+            scan_job_id=job.id,
+            status=result.status,
+            error=result.error,
+            model=result.model,
+            prompt_version=PROMPT_VERSION,
+            summary=result.summary,
+            reviews=reviews,
+            findings_sent=result.candidates,
+            dropped=result.dropped,
+            input_tokens=result.input_tokens,
+            output_tokens=result.output_tokens,
+        )
+    )
 
 
 def fail_stale_scans(db: Session, settings: Settings) -> int:

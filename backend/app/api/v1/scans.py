@@ -4,6 +4,7 @@ from enum import StrEnum
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Response, status
+from sqlalchemy import select
 
 from app.analyzers.licenses import LicenseCategory
 from app.analyzers.models import Category, Severity
@@ -16,13 +17,14 @@ from app.api.deps import (
     SettingsDep,
     enforce_rate_limit,
 )
+from app.models.ai_review import AiReview
 from app.repositories import dependencies as dependency_repo
 from app.repositories import findings as finding_repo
 from app.repositories import scans as scan_repo
 from app.repositories.findings import FindingFilter
 from app.schemas.dependencies import DependencyOut, DependencyPage
 from app.schemas.findings import FindingOut, FindingPage
-from app.schemas.scans import ScanCreateRequest, ScanOut, ScanPage
+from app.schemas.scans import AiReviewOut, ScanCreateRequest, ScanOut, ScanPage
 from app.services import scans as scan_service
 
 router = APIRouter(prefix="/scans", tags=["scans"])
@@ -53,6 +55,11 @@ def create_scan(
     enforce_rate_limit(
         limiter, "scan-create", str(auth.user.id), settings.rate_limit_scan_create_user
     )
+    if body.ai_review and settings.ai_available:
+        # AI calls cost money per request: a separate, tighter limit.
+        enforce_rate_limit(
+            limiter, "ai-review", str(auth.user.id), settings.rate_limit_ai_review_user
+        )
     try:
         job = scan_service.create_scan(
             db,
@@ -61,7 +68,10 @@ def create_scan(
             github=github,
             settings=settings,
             dispatch=dispatch,
+            ai_review=body.ai_review,
         )
+    except scan_service.AiReviewUnavailableError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "ai_review_unavailable") from exc
     except scan_service.InvalidRepositoryError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, exc.code) from exc
     except scan_service.ScanRejectedError as exc:
@@ -187,3 +197,12 @@ def get_sbom(scan_id: uuid.UUID, auth: AuthDep, db: DbDep) -> Response:
             "X-Content-SHA256": record.sha256,
         },
     )
+
+
+@router.get("/{scan_id}/ai-review")
+def get_ai_review(scan_id: uuid.UUID, auth: AuthDep, db: DbDep) -> AiReviewOut:
+    _require_scan(db, auth, scan_id)
+    row = db.scalars(select(AiReview).where(AiReview.scan_job_id == scan_id)).one_or_none()
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No AI review for this scan")
+    return AiReviewOut.from_row(row)

@@ -2,6 +2,7 @@ from uuid import UUID
 
 from celery import Task
 
+from app.ai.client import AnthropicAiClient
 from app.core.config import get_settings
 from app.db.session import get_sessionmaker
 from app.ingestion.github import GitHubClient
@@ -15,6 +16,7 @@ RETRY_DELAY_S = 30
 @celery_app.task(bind=True, name="scans.run", max_retries=MAX_RETRIES)  # type: ignore[untyped-decorator]
 def run_scan_task(self: Task, job_id: str) -> None:
     settings = get_settings()
+    ai_client = AnthropicAiClient(settings) if settings.ai_available else None
     with GitHubClient(settings) as github:
         try:
             scan_runner.run_scan(
@@ -23,6 +25,7 @@ def run_scan_task(self: Task, job_id: str) -> None:
                 github=github,
                 settings=settings,
                 final_attempt=self.request.retries >= MAX_RETRIES,
+                ai_client=ai_client,
             )
         except scan_runner.RetryScanError as exc:
             raise self.retry(exc=exc, countdown=RETRY_DELAY_S) from exc

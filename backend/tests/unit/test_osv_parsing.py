@@ -98,10 +98,49 @@ def test_severity_from_cvss_score(score: str | None, expected: Severity | None) 
 
 
 def test_next_safe_version() -> None:
-    assert next_safe_version("2.10", ["2.10.1", "2.11.3", "3.1.6"]) == "2.10.1"
-    assert next_safe_version("3.0", ["2.10.1", "3.1.6"]) == "3.1.6"
-    assert next_safe_version("4.0", ["2.10.1"]) is None
-    assert next_safe_version("not-a-version", ["1.0"]) is None
+    records = [vuln("A", ["2.10.1"]), vuln("B", ["3.1.6"])]
+    assert next_safe_version("2.10", records, "jinja2", "PyPI") == "3.1.6"
+    assert next_safe_version("4.0", records, "jinja2", "PyPI") is None
+    assert next_safe_version("not-a-version", records, "jinja2", "PyPI") is None
+    records.append(vuln("C", []))
+    assert next_safe_version("2.10", records, "jinja2", "PyPI") is None
+
+
+def test_semver_candidate_must_clear_reintroduced_vulnerability() -> None:
+    package = {"name": "example", "ecosystem": "npm"}
+    record = {
+        "affected": [
+            {
+                "package": package,
+                "ranges": [
+                    {
+                        "type": "SEMVER",
+                        "events": [
+                            {"introduced": "0"},
+                            {"fixed": "1.1.0"},
+                            {"introduced": "2.0.0"},
+                            {"fixed": "2.2.0"},
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+    second = {
+        "affected": [
+            {
+                "package": package,
+                "ranges": [
+                    {
+                        "type": "SEMVER",
+                        "events": [{"introduced": "0"}, {"fixed": "2.1.0"}],
+                    }
+                ],
+            }
+        ],
+    }
+    assert fixed_versions([record], "example") == ["1.1.0", "2.2.0"]
+    assert next_safe_version("1.0.0", [record, second], "example", "npm") == "2.2.0"
 
 
 def test_fixed_versions_ignore_git_commits_and_other_packages() -> None:

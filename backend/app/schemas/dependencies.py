@@ -23,6 +23,7 @@ class DependencyOut(BaseModel):
     purl: str | None
     is_direct: bool | None
     is_pinned: bool
+    scope: str
     manifest_path: str
     licenses: list[str]
     license_category: str
@@ -41,6 +42,7 @@ class DependencyOut(BaseModel):
             purl=dep.purl,
             is_direct=dep.is_direct,
             is_pinned=dep.is_pinned,
+            scope=dep.scope,
             manifest_path=dep.manifest_path,
             licenses=dep.licenses,
             license_category=dep.license_category,
