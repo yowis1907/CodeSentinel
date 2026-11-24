@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Phase 6 web interface (ADR-0015): React + TypeScript + Tailwind SPA with
+  sign-in/registration, scan list, new-scan form with AI opt-in, live progress,
+  risk verdict with its assessment, findings with filters and a detail sheet,
+  dependencies, AI review and coverage views, JSON report and SBOM downloads.
+- `GET /scans/{id}/report` JSON report (sorted, deterministic, redacted).
+- nginx web container (same-origin `/api` proxy, SPA fallback, strict CSP,
+  non-spoofable `X-Forwarded-For`) and a `web` service in Docker Compose.
+- Frontend tests (Vitest, Testing Library, MSW, axe); CI frontend job,
+  production-like compose smoke test, CodeQL for TypeScript, Dependabot for npm.
+- Node 26 pinned for local, CI and Docker builds.
+
+### Added (Phase 5)
+
 - Phase 5 risk scoring (ADR-0013): 0–100 overall and per-category scores with
   a stored breakdown, exclusions and floors; an assessment that distinguishes
   "no issues" from "no issues in analyzed files" and "analysis incomplete".

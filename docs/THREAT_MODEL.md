@@ -110,6 +110,8 @@ flowchart LR
 | T-WEB-7 | D | Scan request flooding | Per-user concurrent scan cap; rate limit on `POST /scans`; queue length cap | Medium |
 | T-WEB-8 | I | Account enumeration via registration/login responses | Uniform responses and timing where practical | Medium |
 | T-WEB-9 | R | User denies changing an issue status | Append-only `finding_status_history` and `audit_events` | Low |
+| T-WEB-10 | S | Open redirect after login via a crafted `next` parameter | Only same-site relative paths accepted; tested | Low |
+| T-WEB-11 | S/D | Client forges `X-Forwarded-For` to dodge per-IP rate limits | nginx overwrites the header with the peer address; API port bound to localhost | Low |
 
 ### Secrets handling (TA1, TA2, TA4)
 
@@ -154,7 +156,9 @@ flowchart LR
 | T-SEC-1 | Implemented: Gitleaks `--redact=100`, secondary redaction of all evidence, values never stored; API responses tested for absence of the secret | Phase 3 |
 | T-SEC-2 | Log redaction implemented; GitHub token never sent to redirect hosts | Phase 1–2 |
 | T-SEC-3 | Implemented: secret findings never selected, excerpts and replies redacted; tested | Phase 5 |
-| T-SEC-4 | Not yet applicable (reports) | Phase 7 |
+| T-SEC-4 | Implemented for the JSON report (stored redacted data + extra redaction pass; tested). SARIF/PDF later | Phase 6 |
+| T-WEB-3, T-WEB-6 (UI) | Strict CSP, no `dangerouslySetInnerHTML` (lint rule), https-only external links, self-hosted fonts | Phase 6 (ADR-0015) |
+| T-WEB-10, T-WEB-11 | Implemented and tested | Phase 6 |
 | T-AI-2 to T-AI-6 | Implemented; controls tested with a fake model client | Phase 5 (`app/ai/`, ADR-0014) |
 | T-AI-1 | Impact limited (no tools, no score effect, labelled, grounded); model behaviour under injection not testable offline | Phase 5 |
 | T-SC-1, T-SC-2 | Locked dependencies, SHA-pinned actions, Dependabot | Phase 1 |

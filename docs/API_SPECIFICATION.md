@@ -298,6 +298,19 @@ AI observations appear in the findings list with `source: "ai"`,
 `tool: "ai-review"`, `confidence: "low"`, `severity: "info"`. They are never
 part of the risk score.
 
+### `GET /scans/{id}/report`
+JSON report of a finished scan as an attachment
+(`codesentinel-<owner>-<repo>-<commit7>.json`). `404` if not yours, `409
+{"detail": "scan_not_finished"}` while queued or running.
+
+Top-level keys: `report` (format, version, generated_at), `repository`
+(including the commit), `scan` (status, timestamps, tool versions), `risk`
+(scores and breakdown), `coverage`, `summary`, `findings` (sorted by severity,
+file, line), `dependencies` (with advisories), `ai_review` (labelled, or
+`null`) and `limitations`. Built only from stored, redacted data; text fields
+get an extra redaction pass. Apart from `generated_at` the body is identical
+for repeated downloads of the same scan.
+
 ## Example (curl)
 
 ```bash

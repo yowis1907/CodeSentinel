@@ -59,7 +59,13 @@ See [Running locally](README.md#running-locally). Before pushing:
 ```powershell
 cd backend
 uv run ruff check . ; uv run ruff format --check . ; uv run mypy ; uv run pytest
+cd ../frontend
+npm run lint ; npx tsc -p . ; npm test ; npm run build
 ```
+
+Frontend rules: render repository content as text only (the linter rejects
+`dangerouslySetInnerHTML`), keep every API call in `src/api/`, and give each new
+screen tests with mocked HTTP (`src/test/server.ts`).
 
 Schema changes: edit the models, then `uv run alembic revision --autogenerate -m "<summary>"`,
 review the generated file, and update `docs/DATABASE_DESIGN.md`.

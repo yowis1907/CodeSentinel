@@ -22,3 +22,4 @@ Use [0000-template.md](0000-template.md) for new records.
 | [0012](0012-dependencies-sbom-licenses.md) | OSV-Scanner, deps.dev licenses, Syft SBOM | Accepted |
 | [0013](0013-risk-scoring-model.md) | Risk scoring model and calibration | Accepted |
 | [0014](0014-ai-provider-claude.md) | AI review with Claude via the Anthropic SDK | Accepted |
+| [0015](0015-frontend-architecture.md) | Same-origin React SPA behind nginx | Accepted |

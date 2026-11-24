@@ -51,6 +51,17 @@ See [ADR-0004](adr/0004-server-side-sessions.md).
 | Rate limiting | Login, registration, scan creation | T-WEB-2, T-WEB-7 |
 | CORS | Not enabled; frontend served same-origin | — |
 
+### Web UI (Phase 6, ADR-0015)
+
+| Control | Detail | Threats |
+|---------|--------|---------|
+| Same origin | nginx serves the UI and proxies `/api`; no CORS | T-WEB-4 |
+| HTML CSP | `default-src 'self'`, no inline script/style, `frame-ancestors 'none'`, self-hosted fonts | T-WEB-3, T-WEB-6 |
+| Text-only rendering | `dangerouslySetInnerHTML` banned by lint; https-only external links | T-WEB-6 |
+| Safe redirects | Post-login `next` limited to same-site paths | T-WEB-10 |
+| Client IP | nginx overwrites `X-Forwarded-For`; API trusts it only because its port is localhost-bound | T-WEB-11 |
+| Container | Unprivileged nginx image, read-only root, all capabilities dropped | — |
+
 ## 5. Repository ingestion
 
 Defined in [ADR-0005](adr/0005-repository-ingestion.md). Controls:
