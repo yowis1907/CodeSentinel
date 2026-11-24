@@ -39,6 +39,7 @@ flowchart LR
 backend/app/
 ├── api/            # Routers: HTTP in/out only, no business logic
 ├── core/           # Settings, security primitives, logging, errors
+├── db/             # Declarative base, naming convention, engine/session
 ├── models/         # SQLAlchemy ORM models
 ├── schemas/        # Pydantic request/response models
 ├── repositories/   # Data access; ownership filters enforced here
