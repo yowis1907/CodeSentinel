@@ -211,4 +211,40 @@ worker and PostgreSQL; the worker workspace was empty afterwards.
 
 ## Planned
 
-- End-to-end: Playwright user journey and secret-leak checks (Phase 8).
+- End-to-end: Playwright user journeys and secret-leak checks.
+
+## Offline Compose browser tests
+
+Use a clean test environment with throwaway database values. From the repo
+root, install locked frontend dependencies and Chromium, then start the
+fixture stack. Stop any other stack using port 8080 or set `E2E_PORT` and
+`E2E_BASE_URL` to matching local values.
+
+```powershell
+npm --prefix frontend ci --ignore-scripts
+cd frontend
+npx playwright install chromium
+cd ..
+docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d --build --wait api web
+docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d --no-build --no-deps worker
+npm --prefix frontend run test:e2e
+```
+
+The override mounts a separate test-only entry point. It gives the real
+GitHub client deterministic in-memory HTTP responses and replaces the OSV
+CLI result, avoiding any TLS or DNS override in production. The API, worker,
+database and broker share an internal network. Only nginx joins the host
+bridge, and Playwright intercepts requests outside its local origin.
+Gitleaks, Bandit, Ruff and Syft still run on the synthetic archive.
+
+Browser tests cover auth, progress, ownership, review history, downloads,
+session expiry and keyboard dismissal. axe includes WCAG colour contrast.
+The synthetic token is checked in the DOM, API responses, downloads and
+API/worker logs. The E2E workflow installs its tooling before the run and
+retains traces and screenshots on failure.
+
+## Manual load test
+
+Run k6 against the same fixture stack and concurrently sample PostgreSQL API
+connections. See [the run command and baseline](PERFORMANCE.md). CI does
+not run load tests.

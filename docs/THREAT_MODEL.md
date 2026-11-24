@@ -163,6 +163,10 @@ flowchart LR
 | T-AI-2 to T-AI-6 | Implemented; controls tested with a fake model client | Phase 5 (`app/ai/`, ADR-0014) |
 | T-AI-1 | Impact limited (no tools, no score effect, labelled, grounded); model behaviour under injection not testable offline | Phase 5 |
 | T-SC-1, T-SC-2 | Locked dependencies, SHA-pinned actions, Dependabot | Phase 1 |
+| T-SC-1, T-SC-3 | Locked Python and npm audits, redacted repository history scan, digest-pinned image scanner | Phase 8 |
+| T-SEC-1, T-SEC-2, T-SEC-4 | Offline browser checks DOM, HTTP responses, exports and API/worker logs for a synthetic token | Phase 8 |
+| T-WEB-2 to T-WEB-7 | API and nginx body caps and security headers, password change revokes sessions, per-user write and download throttles | Phase 8 |
+| T-ING-7, T-ING-10 | Worker/container restrictions present. Separate analyzer filesystem and network isolation awaits ADR-0017 approval | Phase 8 |
 
 Found during Phase 3 implementation: Bandit automatically read a `.bandit` file
 from the scanned repository and skipped tests listed there. A test with a

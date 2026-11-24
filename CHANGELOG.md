@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Hardened API and nginx headers, request limits, validation responses, and
+  container runtime settings.
 - Reopen resolved findings when they recur. Restore them to risk scoring and
   SARIF and record the transition in history.
 - Require evidence that an exact commit belongs to the named repository.
@@ -19,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Offline Playwright and axe checks, dependency and image audit coverage,
+  and a manual k6 baseline.
+- Password change with revocation of all sessions, and separate per-user
+  budgets for finding updates and downloads.
 - Owner-only finding status history in the API and finding detail sheet.
 - Finding status updates with required reasons and append-only history.
 - SARIF 2.1.0 downloads and a GitHub Actions upload step with commit validation.
