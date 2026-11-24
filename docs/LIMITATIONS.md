@@ -30,9 +30,6 @@ fix is implemented and tested.
 
 ## Scanning (Phase 2)
 
-- **No security analyzers run yet.** A `completed` scan currently means the
-  repository was downloaded, extracted and inventoried; `coverage.analyzers`
-  is empty. Analyzers arrive in Phase 3.
 - Only the default branch's current commit is scanned.
 - Symbolic links inside repositories are skipped, not followed; files reachable
   only through links are not analyzed.
@@ -41,6 +38,26 @@ fix is implemented and tested.
 - The broker does not persist messages. If Valkey restarts, queued jobs are
   marked failed by the reaper after the queue timeout (1 hour).
 - Language detection is by file extension only.
+
+## Analyzers (Phase 3)
+
+- Security rules (Bandit) and quality rules (Ruff) cover **Python only**.
+  Secret detection (Gitleaks) covers all text files.
+- Repository suppressions (`# nosec`, `# noqa`, tool config files) are
+  deliberately ignored, so results can be noisier than a project's own CI.
+- Gitleaks honours inline `gitleaks:allow` comments and there is no flag to
+  disable that; a repository author can hide individual lines from secret
+  detection.
+- Secret findings are pattern and entropy based. Test fixtures and example
+  values are reported too (confidence `medium`); CodeSentinel does not check
+  whether a credential is live.
+- Each analyzer keeps at most 2,000 distinct findings per scan (identical
+  findings are merged first and counted in `occurrences`); the rest are counted
+  in `coverage.analyzers.<name>.dropped`.
+- Identical code flagged by the same rule in the same file is one issue.
+  Editing a flagged line gives it a new identity, so a previous status such as
+  *false positive* does not carry over.
+- Files larger than 1 MB are not scanned for secrets.
 
 ## Scope
 

@@ -2,14 +2,19 @@
 
 from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.analyzers.base import Analyzer, AnalyzerContext, AnalyzerOutputError
+from app.analyzers.models import Category, Confidence, NormalizedFinding, Severity
 from app.core.config import Settings
 from app.db.base import utcnow
 from app.ingestion.github import GitHubClient, RepoMetadata
+from app.models.finding import Finding, TrackedIssue
 from app.models.scan_job import ScanJob, ScanStatus
 from app.models.user import User
 from app.repositories import repos as repo_repo
@@ -44,10 +49,62 @@ def factory(db: Session) -> Callable[[], AbstractContextManager[Session]]:
     return lambda: nullcontext(db)
 
 
-def run(db: Session, job: ScanJob, fake: FakeGitHub, settings: Settings, **kw: bool) -> None:
+def run(
+    db: Session,
+    job: ScanJob,
+    fake: FakeGitHub,
+    settings: Settings,
+    *,
+    final_attempt: bool = True,
+    analyzers: list[Analyzer] | None = None,
+) -> None:
+    # Ingestion tests use no analyzers; analyzer behavior is covered below and in
+    # tests/analyzers with the real tools.
     with GitHubClient(settings, transport=fake.transport()) as gh:
-        scan_runner.run_scan(factory(db), job.id, github=gh, settings=settings, **kw)
+        scan_runner.run_scan(
+            factory(db),
+            job.id,
+            github=gh,
+            settings=settings,
+            final_attempt=final_attempt,
+            analyzers=analyzers if analyzers is not None else [],
+        )
     db.refresh(job)
+
+
+class StaticAnalyzer(Analyzer):
+    """Returns fixed findings, or fails, without running a tool."""
+
+    def __init__(self, name: str, findings: list[NormalizedFinding], fail: bool = False) -> None:
+        self.name = name
+        self.executable = name
+        self._findings = findings
+        self._fail = fail
+
+    def version(self, ctx: AnalyzerContext) -> str | None:
+        return "1.0"
+
+    def analyze(self, ctx: AnalyzerContext) -> tuple[list[NormalizedFinding], int]:
+        if self._fail:
+            raise AnalyzerOutputError("boom")
+        return [replace(f) for f in self._findings], 0
+
+
+def nf(
+    rule: str, severity: Severity = Severity.HIGH, path: str = "src/app.py"
+) -> NormalizedFinding:
+    return NormalizedFinding(
+        category=Category.SECURITY,
+        tool="static",
+        rule_id=rule,
+        severity=severity,
+        confidence=Confidence.HIGH,
+        title=f"{rule} title",
+        description="d",
+        file_path=path,
+        line_start=1,
+        evidence=f"code for {rule}",
+    )
 
 
 def test_successful_scan_records_coverage_and_cleans_workspace(
@@ -67,6 +124,62 @@ def test_successful_scan_records_coverage_and_cleans_workspace(
     assert job.coverage["analyzers"] == {}
     # Repository content is deleted after the job (data retention).
     assert not (settings.workspace_root / str(job.id)).exists()
+
+
+def test_analyzer_findings_are_persisted_deduplicated_and_summarized(
+    db_session: Session, job: ScanJob, fake_github: FakeGitHub, settings: Settings
+) -> None:
+    a = StaticAnalyzer("alpha", [nf("R1"), nf("R2", Severity.LOW)])
+    b = StaticAnalyzer("beta", [nf("R1")])  # identical finding -> same fingerprint
+    run(db_session, job, fake_github, settings, analyzers=[a, b])
+
+    assert job.status == ScanStatus.COMPLETED.value
+    assert job.tool_versions == {"alpha": "1.0", "beta": "1.0"}
+    assert job.coverage["analyzers"]["alpha"]["findings"] == 2
+    rows = db_session.scalars(select(Finding).where(Finding.scan_job_id == job.id)).all()
+    assert sorted(f.rule_id for f in rows) == ["R1", "R2"]
+    assert job.coverage["findings"]["total"] == 2
+    assert job.coverage["findings"]["by_severity"] == {"high": 1, "low": 1}
+    r1 = next(f for f in rows if f.rule_id == "R1")
+    assert r1.details.get("occurrences") == 2
+
+
+def test_failed_analyzer_makes_scan_partial_but_keeps_other_results(
+    db_session: Session, job: ScanJob, fake_github: FakeGitHub, settings: Settings
+) -> None:
+    ok = StaticAnalyzer("ok", [nf("R1")])
+    broken = StaticAnalyzer("broken", [], fail=True)
+    run(db_session, job, fake_github, settings, analyzers=[ok, broken])
+
+    assert (job.status, job.error_code) == ("partial", "analyzer_failed")
+    assert job.coverage["incomplete_analyzers"] == ["broken"]
+    assert job.coverage["analyzers"]["broken"]["error"] == "invalid_output"
+    assert db_session.scalars(select(Finding).where(Finding.scan_job_id == job.id)).all()
+
+
+def test_tracked_issue_status_survives_a_rescan(
+    db_session: Session, job: ScanJob, fake_github: FakeGitHub, settings: Settings
+) -> None:
+    analyzer = StaticAnalyzer("alpha", [nf("R1")])
+    run(db_session, job, fake_github, settings, analyzers=[analyzer])
+    issue = db_session.scalars(select(TrackedIssue)).one()
+    issue.status, issue.status_reason = "false_positive", "test fixture"
+    db_session.commit()
+
+    second = scan_repo.create(
+        db_session, user_id=job.user_id, repository_id=job.repository_id, commit_sha="b" * 40
+    )
+    db_session.commit()
+    fake_github.commit_sha = "b" * 40
+    run(db_session, second, fake_github, settings, analyzers=[analyzer])
+
+    db_session.expire_all()  # the upsert is a Core statement; reload ORM objects
+    issues = db_session.scalars(select(TrackedIssue)).all()
+    assert len(issues) == 1
+    assert issues[0].status == "false_positive"
+    assert issues[0].first_seen_scan_id == job.id
+    assert issues[0].last_seen_scan_id == second.id
+    assert len(db_session.scalars(select(Finding)).all()) == 2
 
 
 def test_malicious_archive_fails_scan_safely(

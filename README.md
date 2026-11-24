@@ -1,10 +1,11 @@
 # CodeSentinel
 
-> **Status: early development (Phase 2 — repository ingestion).**
+> **Status: early development (Phase 3 — core analysis).**
 > What runs today: account/session authentication with rate limiting, and
-> asynchronous scans that safely download, extract and inventory public GitHub
-> repositories. **No security analyzers run yet** (Phase 3). The tables below
-> describe the planned system.
+> asynchronous scans of public GitHub repositories with Bandit, Gitleaks and
+> Ruff, producing normalized, redacted, deduplicated findings through the API.
+> No frontend, dependency scanning or risk score yet. The tables below describe
+> the planned system.
 
 CodeSentinel is a security-focused analysis platform for GitHub repositories.
 It runs established open-source scanners against a repository, normalizes their
@@ -70,7 +71,9 @@ The API listens on `http://127.0.0.1:8000`; interactive docs at
 `http://127.0.0.1:8000/api/docs`. Migrations run automatically through the
 `migrate` service.
 
-Tests (Docker must be running for integration tests):
+Tests (Docker must be running for integration tests; Gitleaks must be on
+`PATH` or in `CS_SCANNER_BIN_DIR`, see
+[docs/TESTING_STRATEGY.md](docs/TESTING_STRATEGY.md)):
 
 ```powershell
 cd backend

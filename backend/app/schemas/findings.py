@@ -1,0 +1,61 @@
+import uuid
+from datetime import datetime
+from typing import Any
+
+from pydantic import BaseModel
+
+from app.models.finding import Finding
+
+
+class FindingOut(BaseModel):
+    id: uuid.UUID
+    tracked_issue_id: uuid.UUID
+    status: str
+    category: str
+    source: str
+    tool: str
+    rule_id: str
+    severity: str
+    confidence: str
+    title: str
+    description: str
+    remediation: str
+    file_path: str
+    line_start: int | None
+    line_end: int | None
+    evidence: str
+    cwe: str | None
+    details: dict[str, Any]
+    created_at: datetime
+
+    @classmethod
+    def from_row(cls, finding: Finding, status: str) -> "FindingOut":
+        return cls(
+            id=finding.id,
+            tracked_issue_id=finding.tracked_issue_id,
+            status=status,
+            category=finding.category,
+            source=finding.source,
+            tool=finding.tool,
+            rule_id=finding.rule_id,
+            severity=finding.severity,
+            confidence=finding.confidence,
+            title=finding.title,
+            description=finding.description,
+            remediation=finding.remediation,
+            file_path=finding.file_path,
+            line_start=finding.line_start,
+            line_end=finding.line_end,
+            evidence=finding.evidence_redacted,
+            cwe=finding.cwe,
+            details=finding.details,
+            created_at=finding.created_at,
+        )
+
+
+class FindingPage(BaseModel):
+    items: list[FindingOut]
+    total: int
+    limit: int
+    offset: int
+    counts: dict[str, dict[str, int]]

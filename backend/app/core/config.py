@@ -51,6 +51,12 @@ class Settings(BaseSettings):
         default_factory=lambda: Path(tempfile.gettempdir()) / "codesentinel-workspaces"
     )
 
+    # Analyzers (ADR-0006)
+    analyzer_timeout_s: int = Field(default=180, ge=5)
+    max_findings_per_analyzer: int = Field(default=2000, ge=1)
+    # Extra directory searched for scanner binaries (e.g. gitleaks); PATH otherwise.
+    scanner_bin_dir: Path | None = None
+
     # Scan jobs
     scan_soft_time_limit_s: int = Field(default=540, ge=10)
     scan_time_limit_s: int = Field(default=600, ge=15)

@@ -13,7 +13,8 @@
 | Directory | What | External needs |
 |-----------|------|----------------|
 | `backend/tests/unit/` | Pure functions, schemas, app wiring without DB | None |
-| `backend/tests/integration/` | API + database, migrations | Docker |
+| `backend/tests/analyzers/` | Adapters against the **real** Bandit, Ruff and Gitleaks | Scanner binaries |
+| `backend/tests/integration/` | API + database, migrations, full scan pipeline with real tools | Docker + scanner binaries |
 
 ## Isolation
 
@@ -34,6 +35,15 @@ uv run pytest tests/unit      # no Docker
 
 To reuse existing servers instead of starting containers, set
 `CS_TEST_DATABASE_URL` and/or `CS_TEST_REDIS_URL`.
+
+Bandit and Ruff come from the `scanners` dependency group (installed by
+`uv sync`). Gitleaks is a separate binary: put it on `PATH` or point
+`CS_SCANNER_BIN_DIR` at its directory. CI downloads the pinned release and
+verifies its SHA-256 before use.
+
+Vulnerable sample repositories (`tests/analyzers/fixtures.py`) are written to a
+temp directory at test time and are never imported or executed. Fake secrets
+are assembled from pieces so this repository's own secret scanning stays clean.
 
 ## Test doubles
 
@@ -81,6 +91,33 @@ it directly against the real database.
 | Login (per IP, per account, case-insensitive), registration limits; `Retry-After`; fails closed when store is down; no emails in keys | T-WEB-2, T-WEB-7 |
 | Empty `CS_GITHUB_TOKEN` treated as no token (regression found by smoke test) | — |
 
+### Phase 3
+
+| Test | Threat |
+|------|--------|
+| Bandit still reports `B602`/`B324`/`B301` despite `# nosec`, `.bandit` and `[tool.bandit]` in the scanned repo (this test found a real bypass) | T-ING-9 |
+| Ruff ignores the repo's `ruff.toml`, `[tool.ruff]` and `# noqa` | T-ING-9 |
+| Gitleaks finds a token despite the repo's `.gitleaks.toml` allowlist and `.gitleaksignore` | T-ING-9 |
+| The raw secret never appears in analyzer output or any API response (list, detail, scan, scan list) | T-SEC-1 |
+| Tools never receive `CS_*` variables or other credentials from the environment | T-ING-10 |
+| Arguments are not shell-interpreted; stdin is closed; timeouts kill the tool; oversized output refused | T-ING-5, T-ING-7, T-ING-11 |
+| Paths escaping the repository are dropped; CWE and line values validated | T-ING-8 |
+| Redaction of token formats, key=value and dict-style secrets, URL credentials; ordinary code unchanged | T-SEC-1 |
+| Fingerprints ignore line moves and whitespace; change with tool, rule, file or code | FR-FND-2 |
+| Duplicates merged before the per-analyzer cap (regression from a real scan) | T-ING-11 |
+| Failed analyzer → scan `partial`, other results kept; tracked-issue status survives a re-scan | NFR-REL-1, FR-FND-4 |
+| Findings filters, severity ordering, LIKE-wildcard escaping, invalid filters → 422 | T-WEB-5 |
+| Other users get 404 for findings; a finding must belong to the given scan | T-WEB-1 |
+
+## Manual end-to-end check (Phase 3)
+
+With `docker compose up` (tools inside the worker image), scans of
+`pallets/itsdangerous` and `PyCQA/bandit` completed with all three analyzers
+`ok`. The `PyCQA/bandit` scan exposed the cap-before-merge problem (one file
+with 1,835 identical lines filled Ruff's cap); after the fix it reported 314
+distinct Ruff findings with none dropped. Its three secret findings showed only
+redacted evidence.
+
 ## Manual end-to-end check (Phase 2)
 
 With `docker compose up`, a scan of `https://github.com/octocat/Hello-World`
@@ -89,6 +126,5 @@ worker and PostgreSQL; the worker workspace was empty afterwards.
 
 ## Planned
 
-- Analyzer adapters against fixture repositories with known findings (Phase 3).
 - Frontend: Vitest + Testing Library (Phase 6).
 - End-to-end: Playwright user journey and secret-leak checks (Phase 8).
