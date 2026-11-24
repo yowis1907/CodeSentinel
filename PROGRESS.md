@@ -42,6 +42,12 @@ unit tests and 4 Chromium tests passed. Lint, format, type checks and build
 passed. All seven Compose service restrictions and a fresh database startup
 passed. k6 recorded 0/359 endpoint errors and 10 of 15 database connections.
 
+Phase 8 pre-merge [CI](https://github.com/yowis1907/CodeSentinel/actions/runs/45501313072)
+and [E2E](https://github.com/yowis1907/CodeSentinel/actions/runs/45501312883)
+passed, including image scans after the package patches. The separate
+[CodeQL run](https://github.com/yowis1907/CodeSentinel/actions/runs/45501312913)
+still failed at upload because this private repo has code scanning disabled.
+
 GitHub [CI](https://github.com/yowis1907/CodeSentinel/actions/runs/45494351408)
 passed all jobs on merge commit `1ae4633`, including the Compose smoke test.
 [CodeQL](https://github.com/yowis1907/CodeSentinel/actions/runs/45494351453)
@@ -90,6 +96,5 @@ code scanning is disabled on this private personal repository.
 
 ## Last update
 
-2026-11-25, GPT (Codex): Phase 8 implementation is on
-`feat/hardening-e2e`. The browser tests passed locally and the k6 fixture
-run had zero endpoint errors. Sandbox implementation awaits ADR-0017 approval.
+2026-11-25, GPT (Codex): Phase 8 pre-merge checks passed. Sandbox
+implementation awaits ADR-0017 approval.
