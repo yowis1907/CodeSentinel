@@ -35,6 +35,7 @@ class Dependency(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     purl: Mapped[str | None] = mapped_column(String(400))
     is_direct: Mapped[bool | None] = mapped_column(Boolean)
     is_pinned: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    scope: Mapped[str] = mapped_column(String(16), nullable=False, server_default="unknown")
     manifest_path: Mapped[str] = mapped_column(String(1000), nullable=False)
     licenses: Mapped[list[str]] = mapped_column(
         JSONB, nullable=False, server_default=text("'[]'::jsonb")
@@ -46,6 +47,7 @@ class Dependency(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     __table_args__ = (
         Index("ix_dependencies_scan_job_id_name", "scan_job_id", "name"),
         CheckConstraint(f"license_category IN ({_LICENSE_SQL})", name="license_category_valid"),
+        CheckConstraint("scope IN ('runtime', 'development', 'unknown')", name="scope_valid"),
     )
 
 

@@ -75,3 +75,56 @@ def test_classify_requirements_entries(tmp_path: Path) -> None:
     assert classify(m, "requirements.txt", "jinja2").is_pinned is True
     assert classify(m, "requirements.txt", "flask").is_pinned is False
     assert classify(m, "requirements.txt", "flask").is_direct is True
+
+
+def test_scope_from_requirements_file_names(tmp_path: Path) -> None:
+    write(
+        tmp_path,
+        {
+            "requirements.txt": "flask==3.0.0\n",
+            "requirements-dev.txt": "pytest==8.0.0\n",
+            "requirements/test.txt": "hypothesis==6.0.0\n",
+            "dev-requirements.txt": "ruff==0.5.0\n",
+        },
+    )
+    m = collect_manifests(tmp_path)
+    assert classify(m, "requirements.txt", "flask").scope == "runtime"
+    assert classify(m, "requirements-dev.txt", "pytest").scope == "development"
+    assert classify(m, "requirements/test.txt", "hypothesis").scope == "development"
+    assert classify(m, "dev-requirements.txt", "ruff").scope == "development"
+
+
+def test_scope_from_pyproject_groups(tmp_path: Path) -> None:
+    write(
+        tmp_path,
+        {
+            "pyproject.toml": (
+                "[project]\ndependencies = ['httpx']\n"
+                "[project.optional-dependencies]\nfast = ['orjson']\n"
+                "[dependency-groups]\ndev = ['pytest']\n"
+            )
+        },
+    )
+    m = collect_manifests(tmp_path)
+    assert classify(m, "uv.lock", "httpx").scope == "runtime"
+    assert classify(m, "uv.lock", "orjson").scope == "runtime"  # extras ship to users
+    assert classify(m, "uv.lock", "pytest").scope == "development"
+    # Transitive of a project with runtime deps: could be either.
+    assert classify(m, "uv.lock", "anyio").scope == "unknown"
+
+
+def test_transitives_of_a_project_without_runtime_deps_are_development(tmp_path: Path) -> None:
+    # e.g. a library whose lockfile only holds test and lint tooling
+    write(
+        tmp_path,
+        {"pyproject.toml": "[project]\ndependencies = []\n[dependency-groups]\ndev = ['pytest']\n"},
+    )
+    m = collect_manifests(tmp_path)
+    facts = classify(m, "uv.lock", "pluggy")
+    assert (facts.is_direct, facts.scope) == (False, "development")
+
+
+def test_runtime_wins_when_declared_in_both(tmp_path: Path) -> None:
+    write(tmp_path, {"requirements.txt": "attrs\n", "requirements-dev.txt": "attrs==23.1.0\n"})
+    declared = collect_manifests(tmp_path)[""].declared["attrs"]
+    assert declared.dev is False and declared.pinned is True

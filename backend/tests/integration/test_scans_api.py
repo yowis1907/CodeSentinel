@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings
 from app.models.repository import Repository
 from app.models.scan_job import ScanJob
 from tests.fakes import SHA, FakeGitHub, RecordingDispatcher
@@ -129,3 +130,69 @@ def test_list_pagination_bounds(client: TestClient) -> None:
     signup_and_login(client, "alice@example.com")
     assert client.get("/api/v1/scans?limit=1000").status_code == 422
     assert client.get("/api/v1/scans?offset=-1").status_code == 422
+
+
+def test_ai_review_request_is_rejected_when_not_configured(
+    client: TestClient, settings: Settings
+) -> None:
+    assert not settings.ai_available
+    csrf = signup_and_login(client, "alice@example.com")
+    response = client.post(
+        "/api/v1/scans",
+        json={"repository_url": URL, "ai_review": True},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"] == "ai_review_unavailable"
+
+
+def test_ai_review_opt_in_is_recorded_and_rate_limited(
+    app: FastAPI, client: TestClient, settings: Settings, fake_github: FakeGitHub
+) -> None:
+    from pydantic import SecretStr
+
+    from app.core.config import get_settings
+
+    configured = settings.model_copy(
+        update={"anthropic_api_key": SecretStr("test-key"), "rate_limit_ai_review_user": "1/3600"}
+    )
+    app.dependency_overrides[get_settings] = lambda: configured
+    csrf = signup_and_login(client, "alice@example.com")
+    first = client.post(
+        "/api/v1/scans",
+        json={"repository_url": URL, "ai_review": True},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert first.status_code == 202
+    assert first.json()["ai_review"] is True
+    fake_github.commit_sha = "d" * 40
+    second = client.post(
+        "/api/v1/scans",
+        json={"repository_url": URL, "ai_review": True},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert second.status_code == 429
+
+
+def test_scan_defaults_to_no_ai_and_exposes_risk_block(client: TestClient) -> None:
+    csrf = signup_and_login(client, "alice@example.com")
+    body = post_scan(client, csrf).json()
+    assert body["ai_review"] is False
+    assert body["risk"] == {
+        "overall": None,
+        "security": None,
+        "secrets": None,
+        "dependencies": None,
+        "quality": None,
+        "assessment": None,
+        "model_version": None,
+    }
+
+
+def test_ai_review_endpoint_is_owner_only(app: FastAPI, client: TestClient) -> None:
+    csrf = signup_and_login(client, "alice@example.com")
+    scan_id = post_scan(client, csrf).json()["id"]
+    assert client.get(f"/api/v1/scans/{scan_id}/ai-review").status_code == 404  # none yet
+    with TestClient(app, base_url="https://testserver") as bob:
+        signup_and_login(bob, "bob@example.com")
+        assert bob.get(f"/api/v1/scans/{scan_id}/ai-review").status_code == 404

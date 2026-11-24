@@ -66,16 +66,20 @@ Requires session and CSRF header. Deletes the session server-side.
 ### `POST /scans`
 Requires session and CSRF header.
 ```json
-{ "repository_url": "https://github.com/octocat/Hello-World" }
+{ "repository_url": "https://github.com/octocat/Hello-World", "ai_review": false }
 ```
 Only `https://github.com/<owner>/<repo>` (optionally with `.git` or a trailing
 slash) is accepted. The default branch's current commit is pinned.
+`ai_review` (default `false`) opts this scan into the AI review: short,
+redacted excerpts of flagged code are sent to the AI provider (ADR-0014).
 
 - `202` → scan object (status `queued`)
 - `409 {"detail": "scan_already_active"}` — same user, repository and commit
 - `422 {"detail": "<code>"}` — `invalid_url`, `repository_not_found`,
-  `repository_not_public`, `repository_too_large`
-- `429` — `too_many_active_scans` (default 2) or rate limited
+  `repository_not_public`, `repository_too_large`, `ai_review_unavailable`
+  (no AI provider configured on the server)
+- `429` — `too_many_active_scans` (default 2) or rate limited (AI-enabled scans
+  have an extra limit, default 10 per user per day)
 - `503 {"detail": "upstream_unavailable"}` — GitHub or the job queue unavailable
 
 ### `GET /scans?limit=20&offset=0`
@@ -95,6 +99,11 @@ Current user's scans, newest first. `limit` 1–100.
   "progress": 0,
   "error_code": null,
   "commit_sha": "7fd1a60b01f91b314f59955a4e4d4e80d8edf11d",
+  "ai_review": false,
+  "risk": {
+    "overall": 0.0, "security": 0.0, "secrets": 0.0, "dependencies": 0.0,
+    "quality": 0.0, "assessment": "no_issues_in_analyzed_files", "model_version": 1
+  },
   "repository": {
     "owner": "octocat", "name": "Hello-World",
     "default_branch": "master", "url": "https://github.com/octocat/Hello-World"
@@ -213,6 +222,7 @@ Sorted by number of advisories, then name.
       "purl": "pkg:pypi/jinja2@2.10.0",
       "is_direct": true,
       "is_pinned": true,
+      "scope": "runtime",
       "manifest_path": "requirements.txt",
       "licenses": ["BSD-3-Clause"],
       "license_category": "permissive",
@@ -246,6 +256,47 @@ Worker `error_code` values: `unsafe_archive_path`, `too_many_files`,
 `analyzer_failed` (with status `partial`),
 `upstream_unavailable`, `timeout`, `worker_lost`, `queue_timeout`,
 `queue_unavailable`, `internal_error`.
+
+### Risk
+`risk` values are `null` until the scan finishes; 0 = lowest risk, 100 =
+highest. Always show `assessment` with the number:
+
+| `assessment` | Meaning |
+|--------------|---------|
+| `issues_detected` | At least one counted finding |
+| `no_issues_detected` | Nothing counted and all present code was analyzed |
+| `no_issues_in_analyzed_files` | Nothing counted, but some code or files were not analyzed |
+| `analysis_incomplete` | An analyzer failed or timed out; the score is a lower bound |
+
+`coverage.risk` holds the breakdown: `penalties`, `floors_applied`,
+`counted_findings`, `excluded_findings` by reason. Model: ADR-0013.
+
+### `GET /scans/{id}/ai-review`
+`404` if the scan is not yours or has no AI review.
+```json
+{
+  "label": "AI-generated suggestions; not verified scanner results",
+  "status": "ok | skipped | refused | truncated | invalid_output | error",
+  "error": null,
+  "model": "claude-opus-5-5",
+  "prompt_version": 1,
+  "summary": "...",
+  "reviews": [
+    {
+      "finding_id": "uuid",
+      "explanation": "...",
+      "false_positive_likelihood": "low | medium | high",
+      "suggested_fix": "..."
+    }
+  ],
+  "findings_sent": 5,
+  "dropped": 0,
+  "created_at": "..."
+}
+```
+AI observations appear in the findings list with `source: "ai"`,
+`tool: "ai-review"`, `confidence: "low"`, `severity: "info"`. They are never
+part of the risk score.
 
 ## Example (curl)
 

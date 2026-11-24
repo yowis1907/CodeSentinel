@@ -127,6 +127,35 @@ it directly against the real database.
 Tests marked `network` contact OSV and deps.dev; run without them with
 `uv run pytest -m "not network"`.
 
+### Phase 5
+
+| Test | Threat / requirement |
+|------|----------------------|
+| Score formula matches the documented curve; bounded and monotonic; clean scan = 0 | FR-RISK-1 |
+| AI suggestions, license findings and false positive / accepted risk / resolved issues never change the score | ADR-0007, FR-RISK-1 |
+| Floors: critical (production, runtime only) and secret (production only) | ADR-0013 |
+| One penalty per package; scope factors; test-code discount and cap | ADR-0013 |
+| Assessment never reports "no issues" when analysis was incomplete or partial | FR-RISK-2 |
+| A false positive marked after one scan lowers the next scan's score | FR-FND-4 |
+| Dependency scope from requirement file names, PEP 621 / PEP 735, transitive-of-dev-only projects | ADR-0013 |
+| Secrets, dependency and license findings are never sent to the AI; excerpts and replies are redacted | T-SEC-3 |
+| Data block delimited by a per-request random id; injected closing tags neutralized | T-AI-6 |
+| Invalid JSON, schema violations, unknown fields, over-long text, refusals and truncation discard the reply | T-AI-3 |
+| Reviews referencing unknown findings and observations outside the sent excerpts are dropped | T-AI-1 |
+| AI observations stored as `source = "ai"`, low confidence, never scored; AI errors never fail a scan | ADR-0007 |
+| AI opt-in rejected when no provider is configured; separate AI rate limit; AI review endpoint owner-only | T-AI-4, T-AI-5, T-WEB-1 |
+
+The AI tests use a fake client. A model's behaviour under prompt injection
+cannot be unit tested; the tests verify the controls that bound any reply.
+
+## Manual end-to-end check (Phase 5)
+
+Real pipeline after rebuild: `pallets/itsdangerous` scored 21.67 (all 69
+dependencies classified `development`, matching the offline calibration);
+`octocat/Hello-World` scored 0 with assessment `no_issues_in_analyzed_files`.
+A scan request with `ai_review: true` returned 422 because no API key was
+configured. The AI path was not exercised against the live API.
+
 ## Manual end-to-end check (Phase 4)
 
 `docker compose up`, scan of `pallets/itsdangerous`: all five analyzers `ok`.

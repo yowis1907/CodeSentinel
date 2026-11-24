@@ -128,6 +128,8 @@ flowchart LR
 | T-AI-2 | E | Injection triggers actions | Model has no tools and no execution capability | Low |
 | T-AI-3 | T | Malformed or oversized model output | Pydantic schema validation; length limits; drop on failure | Low |
 | T-AI-4 | I | Source code sent without consent | Opt-in per scan; minimal excerpts; documented data handling | Low |
+| T-AI-5 | D | Cost abuse through many AI-enabled scans | Separate per-user AI rate limit; findings and excerpt size capped | Low |
+| T-AI-6 | T | Injected text closes the data block early and poses as instructions | Random per-request delimiter id; delimiter copies stripped from data | Low |
 
 ### Supply chain (TA4)
 
@@ -151,8 +153,10 @@ flowchart LR
 | T-SC-4 | Advisory and license data parsed defensively, length-limited, never executed | Phase 4 |
 | T-SEC-1 | Implemented: Gitleaks `--redact=100`, secondary redaction of all evidence, values never stored; API responses tested for absence of the secret | Phase 3 |
 | T-SEC-2 | Log redaction implemented; GitHub token never sent to redirect hosts | Phase 1–2 |
-| T-SEC-3, T-SEC-4 | Not yet applicable (AI, reports) | Phase 5–7 |
-| T-AI-* | Not yet applicable | Phase 5 |
+| T-SEC-3 | Implemented: secret findings never selected, excerpts and replies redacted; tested | Phase 5 |
+| T-SEC-4 | Not yet applicable (reports) | Phase 7 |
+| T-AI-2 to T-AI-6 | Implemented; controls tested with a fake model client | Phase 5 (`app/ai/`, ADR-0014) |
+| T-AI-1 | Impact limited (no tools, no score effect, labelled, grounded); model behaviour under injection not testable offline | Phase 5 |
 | T-SC-1, T-SC-2 | Locked dependencies, SHA-pinned actions, Dependabot | Phase 1 |
 
 Found during Phase 3 implementation: Bandit automatically read a `.bandit` file

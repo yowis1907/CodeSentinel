@@ -46,6 +46,10 @@ class UpstreamUnavailableError(Exception):
     pass
 
 
+class AiReviewUnavailableError(Exception):
+    """AI review was requested but no provider is configured on this server."""
+
+
 def create_scan(
     db: Session,
     *,
@@ -54,11 +58,14 @@ def create_scan(
     github: GitHubClient,
     settings: Settings,
     dispatch: Dispatcher,
+    ai_review: bool = False,
 ) -> ScanJob:
     try:
         ref = parse_github_url(repository_url)
     except IngestionError as exc:
         raise InvalidRepositoryError(exc.code) from exc
+    if ai_review and not settings.ai_available:
+        raise AiReviewUnavailableError
 
     if scan_repo.count_active_for_user(db, user_id=user.id) >= settings.max_active_scans_per_user:
         raise TooManyActiveScansError
@@ -75,6 +82,7 @@ def create_scan(
         job = scan_repo.create(
             db, user_id=user.id, repository_id=repository.id, commit_sha=meta.commit_sha
         )
+        job.ai_enabled = ai_review
         db.commit()
     except IntegrityError as exc:  # partial unique index: same commit already active
         db.rollback()
