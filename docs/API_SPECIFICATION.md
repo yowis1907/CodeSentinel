@@ -136,7 +136,7 @@ Query parameters (all optional, repeatable where noted):
 |-----------|--------|
 | `severity` (repeatable) | `critical`, `high`, `medium`, `low`, `info` |
 | `category` (repeatable) | `security`, `secret`, `dependency`, `quality`, `license` |
-| `tool` (repeatable) | `bandit`, `gitleaks`, `ruff` |
+| `tool` (repeatable) | `bandit`, `gitleaks`, `ruff`, `osv-scanner` |
 | `q` | substring of title, file path or rule ID (1–200 chars) |
 | `limit` / `offset` | 1–200 / 0–100000 |
 
@@ -183,6 +183,63 @@ Sorted by severity, then file and line.
 `details.occurrences` counts identical findings merged into this one.
 `status` comes from the tracked issue and survives later scans (`open` until
 finding management arrives in Phase 7).
+
+Dependency findings (`tool: "osv-scanner"`, `category: "dependency"`) use the
+advisory ID as `rule_id` (GHSA preferred), `file_path` is the manifest or
+lockfile, and `details` holds `package`, `version`, `aliases`, `cvss_score`,
+`severity_from` (`cvss` or `default`), `fixed_versions` and `osv_url`.
+License findings (`category: "license"`) have `rule_id`
+`license-strong-copyleft`, `license-network-copyleft` or `license-unknown`.
+
+### `GET /scans/{id}/dependencies`
+
+| Parameter | Values |
+|-----------|--------|
+| `vulnerable` | `true` / `false` |
+| `direct` | `true` / `false` (unknown relationships match neither) |
+| `license_category` (repeatable) | `permissive`, `weak-copyleft`, `strong-copyleft`, `network-copyleft`, `unknown` |
+| `q` | substring of package name or manifest path |
+| `limit` / `offset` | 1–500 / 0–100000 |
+
+Sorted by number of advisories, then name.
+```json
+{
+  "items": [
+    {
+      "id": "uuid",
+      "ecosystem": "PyPI",
+      "name": "jinja2",
+      "version": "2.10.0",
+      "purl": "pkg:pypi/jinja2@2.10.0",
+      "is_direct": true,
+      "is_pinned": true,
+      "manifest_path": "requirements.txt",
+      "licenses": ["BSD-3-Clause"],
+      "license_category": "permissive",
+      "recommended_version": "3.1.6",
+      "vulnerabilities": [
+        {
+          "osv_id": "GHSA-462w-v97r-4m45",
+          "aliases": ["CVE-2019-10906", "PYSEC-2019-217"],
+          "summary": "...",
+          "severity": "high",
+          "cvss_score": "8.6",
+          "fixed_versions": ["2.10.1"],
+          "next_safe_version": "2.10.1"
+        }
+      ]
+    }
+  ],
+  "total": 69, "limit": 100, "offset": 0
+}
+```
+`recommended_version` is the lowest version that clears every advisory with a
+recorded fix; `null` if none is recorded.
+
+### `GET /scans/{id}/sbom`
+CycloneDX JSON (`application/vnd.cyclonedx+json`) as an attachment, with an
+`X-Content-SHA256` header (hash of the canonical JSON). `404` if the scan is
+not yours or has no SBOM.
 
 Worker `error_code` values: `unsafe_archive_path`, `too_many_files`,
 `too_large`, `corrupt_archive`, `download_too_large`, `unexpected_redirect`,

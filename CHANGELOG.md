@@ -9,6 +9,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Phase 4 dependency analysis (ADR-0012): OSV-Scanner adapter with full
+  dependency inventory, advisory grouping, CVSS-based severity, fixed and
+  recommended versions; direct/transitive and pinned/unpinned classification
+  from requirements, PEP 621, Poetry and Pipfile manifests.
+- License inventory from deps.dev with categorization; copyleft and unknown
+  licenses reported as `license` findings (not legal advice).
+- CycloneDX SBOM from Syft, enriched with licenses, stored per scan and
+  downloadable via `GET /scans/{id}/sbom`.
+- `GET /scans/{id}/dependencies` with vulnerability, relationship, license
+  and text filters.
+- `dependencies`, `vulnerabilities`, `dependency_vulnerabilities` and
+  `sbom_records` tables.
+- Worker image and CI install OSV-Scanner 2.7.1 and Syft 1.57.2, verified by
+  SHA-256.
+
+### Fixed
+
+- OSV-Scanner reported only vulnerable packages, so the inventory was
+  incomplete (`--all-packages`).
+- SBOM license enrichment missed packages whose versions differed only in
+  trailing zeros (`5.3` vs `5.3.0`).
+
+### Added (Phase 3)
+
 - Phase 3 core analysis: Bandit (security), Gitleaks (secrets) and Ruff
   (quality) adapters producing one normalized finding model with severity,
   confidence, CWE, redacted evidence and remediation.

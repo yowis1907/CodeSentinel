@@ -1,11 +1,11 @@
 # CodeSentinel
 
-> **Status: early development (Phase 3 — core analysis).**
+> **Status: early development (Phase 4 — dependencies, SBOM, licenses).**
 > What runs today: account/session authentication with rate limiting, and
-> asynchronous scans of public GitHub repositories with Bandit, Gitleaks and
-> Ruff, producing normalized, redacted, deduplicated findings through the API.
-> No frontend, dependency scanning or risk score yet. The tables below describe
-> the planned system.
+> asynchronous scans of public GitHub repositories with Bandit, Gitleaks, Ruff,
+> OSV-Scanner and Syft: normalized, redacted, deduplicated findings, a
+> dependency inventory with known vulnerabilities and licenses, and a CycloneDX
+> SBOM, all through the API. No frontend or risk score yet.
 
 CodeSentinel is a security-focused analysis platform for GitHub repositories.
 It runs established open-source scanners against a repository, normalizes their
@@ -19,12 +19,12 @@ independently audited.
 
 | Area | Tooling | Planned phase |
 |------|---------|---------------|
-| Static security analysis | Bandit (Semgrep under evaluation) | 3 |
-| Secret detection | Gitleaks | 3 |
-| Code quality | Ruff | 3 |
-| Dependency vulnerabilities | OSV-Scanner / OSV API | 4 |
-| SBOM | Syft (CycloneDX JSON) | 4 |
-| License inventory | Package metadata | 4 |
+| Static security analysis | Bandit (Semgrep under evaluation) | 3 ✓ |
+| Secret detection | Gitleaks | 3 ✓ |
+| Code quality | Ruff | 3 ✓ |
+| Dependency vulnerabilities | OSV-Scanner / OSV API | 4 ✓ |
+| SBOM | Syft (CycloneDX JSON) | 4 ✓ |
+| License inventory | deps.dev via OSV-Scanner | 4 ✓ |
 | AI explanations (opt-in) | LLM API, structured output | 5 |
 | Reports | JSON, SARIF | 6–7 |
 

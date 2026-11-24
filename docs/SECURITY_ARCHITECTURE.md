@@ -86,6 +86,14 @@ guaranteed cleanup. Threats T-ING-1 to T-ING-8.
 All outbound HTTP goes through one client wrapper that enforces the host
 allowlist, TLS verification, timeouts and response-size limits.
 
+### Third-party data sharing
+
+| Service | What is sent | When |
+|---------|--------------|------|
+| GitHub | Repository owner/name | Every scan |
+| api.osv.dev, api.deps.dev | Package names and versions from manifests/lockfiles | Every scan with dependencies |
+| LLM provider | Redacted excerpts | Opt-in only (Phase 5) |
+
 ## 9. Data retention
 
 | Data | Retention |

@@ -146,11 +146,12 @@ Phase 5.
 |-------------|---------|-------|
 | `api.github.com` | Metadata, tarball endpoint | Optional token for rate limits; read-only |
 | `codeload.github.com` | Tarball download (redirect target) | Only allowed redirect host |
-| `api.osv.dev` | Vulnerability data | Package names and versions only |
+| `api.osv.dev` | Vulnerability data (via OSV-Scanner) | Package names and versions only |
+| `api.deps.dev` | License data (via OSV-Scanner) | Package names and versions only |
 | LLM provider | Opt-in explanations | Redacted excerpts only, never secrets |
 
 ## 9. Deployment
 
-Docker Compose runs `api`, `worker`, `postgres`, `redis` and the built
-frontend. Containers run as non-root with resource limits. Details follow in
+Docker Compose runs `api`, `worker`, `beat`, `postgres` and `valkey` (and,
+from Phase 6, the built frontend). Containers run as non-root with resource limits. Details follow in
 `DEPLOYMENT.md` (Phase 9).

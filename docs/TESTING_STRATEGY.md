@@ -109,6 +109,33 @@ it directly against the real database.
 | Findings filters, severity ordering, LIKE-wildcard escaping, invalid filters → 422 | T-WEB-5 |
 | Other users get 404 for findings; a finding must belong to the given scan | T-WEB-1 |
 
+### Phase 4
+
+| Test | Threat |
+|------|--------|
+| OSV-Scanner still reports a vulnerability the repo's `osv-scanner.toml` ignores, and finds lockfiles the repo `.gitignore`s | T-ING-12 |
+| Syft ignores a repo `.syft.yaml` that excludes everything; the SBOM contains no workspace path | T-ING-12 |
+| Packages without advisories are in the inventory (regression: `--all-packages`) | FR-AN-4 |
+| Advisory groups → one finding each; CVSS → severity; missing CVSS → `medium` labelled `default`; fixed-version selection; GIT ranges ignored | FR-AN-4 |
+| Unpinned requirement → `low` confidence with a note | T-ING-15 |
+| Manifests: pinned/unpinned, options/URLs skipped, PEP 621, groups, Poetry, Pipfile, malformed files; lockfile direct/transitive/unknown | FR-AN-5 |
+| License categories for SPDX ids and `OR`/`AND`/`WITH` expressions; only copyleft/unknown become findings | FR-AN-7 |
+| SBOM license enrichment matches `5.3` with `5.3.0` (regression), never overwrites Syft licenses, does not mutate input; canonical hash | FR-AN-6 |
+| Dependencies/SBOM persisted in the scan transaction; shared advisories stored once | — |
+| Dependencies and SBOM endpoints: filters, 404 for other users, download headers, no secret in SBOM | T-WEB-1, T-SEC-1 |
+
+Tests marked `network` contact OSV and deps.dev; run without them with
+`uv run pytest -m "not network"`.
+
+## Manual end-to-end check (Phase 4)
+
+`docker compose up`, scan of `pallets/itsdangerous`: all five analyzers `ok`.
+The first run listed only 11 dependencies (all vulnerable) while the SBOM had
+90 components: OSV-Scanner's JSON omits packages without advisories unless
+`--all-packages` is passed. After the fix: 69 dependencies (15 direct, 54
+transitive from `uv.lock`), 11 vulnerable, SBOM download 200 with no workspace
+path.
+
 ## Manual end-to-end check (Phase 3)
 
 With `docker compose up` (tools inside the worker image), scans of
