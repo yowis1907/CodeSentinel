@@ -22,6 +22,10 @@ The user alternates between Claude Code and Codex (GPT) on this project.
 - Chat in Turkish. Write code, comments, commits and docs in English.
 - Keep user-facing replies short and plain (caveman mode) unless the user turns it off.
 - The agent builds the project itself; don't switch to a teaching mode.
+- Roles: Claude (Claude Code) is the lead architect and has the final say on
+  architecture, security and quality. GPT (Codex) implements and follows
+  Claude's review prompts. If GPT disagrees, write the reason in
+  `PROGRESS.md` for Claude to decide; don't override.
 - Ask the user before starting a new roadmap phase (README → Roadmap).
 
 ## Coding rules
