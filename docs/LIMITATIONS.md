@@ -77,10 +77,23 @@ fix is implemented and tested.
   of an installed environment or a built artifact.
 - At most 10,000 dependencies are stored per scan.
 
+## Web interface (Phase 6)
+
+- No finding management (false positive, accepted risk) in the UI yet; the
+  data model supports it (Phase 7).
+- Progress updates by polling every 2 seconds, not push.
+- The UI needs JavaScript; there is no server-rendered fallback.
+- Accessibility was checked with axe in tests (without colour contrast) and by
+  hand in one browser; no screen-reader testing has been done yet.
+- End-to-end browser tests (Playwright) are planned for Phase 8; the browser
+  checks so far were manual.
+- The GitHub Actions workflows (including the frontend job and the compose
+  smoke test) have not run yet because the repository has no remote.
+
 ## Scope
 
 - Public GitHub repositories only.
-- No PDF reports in the MVP (JSON and SARIF only).
+- No PDF reports in the MVP. JSON is available; SARIF follows in Phase 7.
 
 ## Risk score (Phase 5)
 

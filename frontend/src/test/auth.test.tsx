@@ -1,0 +1,93 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
+import { describe, expect, it } from "vitest";
+
+import { safeNext, validate } from "../pages/AuthPage";
+import { renderApp } from "./render";
+import { API, server, user } from "./server";
+
+describe("sign-in", () => {
+  it.each([
+    [null, "/scans"],
+    ["/scans/s1?tab=dependencies", "/scans/s1?tab=dependencies"],
+    ["//evil.example.com", "/scans"],
+    ["https://evil.example.com", "/scans"],
+    ["/\\evil.example.com", "/scans"],
+  ])("only redirects to same-site paths after login (%s)", (next, expected) => {
+    expect(safeNext(next)).toBe(expected);
+  });
+
+  it("validates fields before calling the API", () => {
+    expect(validate("register", "not-an-email", "short")).toEqual({
+      email: "Enter an email address like you@example.com.",
+      password: "Use at least 12 characters.",
+    });
+    expect(validate("login", "a@b.co", "x")).toEqual({});
+  });
+
+  it("shows field errors and does not submit invalid input", async () => {
+    let calls = 0;
+    server.use(
+      http.get(`${API}/auth/me`, () => HttpResponse.json({ detail: "Not authenticated" }, { status: 401 })),
+      http.post(`${API}/auth/register`, () => {
+        calls += 1;
+        return HttpResponse.json(user, { status: 201 });
+      }),
+    );
+    renderApp("/register");
+    await userEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect(screen.getByLabelText("Email")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText("Use at least 12 characters.")).toBeInTheDocument();
+    expect(calls).toBe(0);
+  });
+
+  it("explains wrong credentials without treating them as an expired session", async () => {
+    server.use(
+      http.post(`${API}/auth/login`, () =>
+        HttpResponse.json({ detail: "Invalid email or password" }, { status: 401 }),
+      ),
+    );
+    renderApp("/login");
+    await userEvent.type(screen.getByLabelText("Email"), "alice@example.com");
+    await userEvent.type(screen.getByLabelText("Password"), "wrong password!");
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The email or password is incorrect.");
+    expect(screen.getByTestId("location")).toHaveTextContent("/login");
+  });
+
+  it("redirects signed-out visitors to login and back to where they were going", async () => {
+    let signedIn = false;
+    server.use(
+      http.get(`${API}/auth/me`, () =>
+        signedIn ? HttpResponse.json(user) : HttpResponse.json({ detail: "Not authenticated" }, { status: 401 }),
+      ),
+      http.post(`${API}/auth/login`, () => {
+        signedIn = true;
+        return HttpResponse.json(user);
+      }),
+    );
+    renderApp("/scans/s1");
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/login?next=%2Fscans%2Fs1"));
+    await userEvent.type(screen.getByLabelText("Email"), "alice@example.com");
+    await userEvent.type(screen.getByLabelText("Password"), "correct horse battery");
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/scans/s1"));
+  });
+
+  it("sends the user to login with a notice when the session expires mid-use", async () => {
+    let expired = false;
+    server.use(
+      http.get(`${API}/auth/me`, () =>
+        expired ? HttpResponse.json({ detail: "Not authenticated" }, { status: 401 }) : HttpResponse.json(user),
+      ),
+      http.get(`${API}/scans`, () => {
+        expired = true;
+        return HttpResponse.json({ detail: "Not authenticated" }, { status: 401 });
+      }),
+    );
+    renderApp("/scans");
+    expect(await screen.findByText("Your session ended. Sign in again to continue.")).toBeInTheDocument();
+    expect(screen.getByTestId("location")).toHaveTextContent("reason=expired");
+  });
+});

@@ -15,6 +15,8 @@
 | `backend/tests/unit/` | Pure functions, schemas, app wiring without DB | None |
 | `backend/tests/analyzers/` | Adapters against the **real** Bandit, Ruff and Gitleaks | Scanner binaries |
 | `backend/tests/integration/` | API + database, migrations, full scan pipeline with real tools | Docker + scanner binaries |
+| `frontend/src/test/` | Components, routing, auth guard and API client against mocked HTTP (MSW, unhandled requests fail the test), axe accessibility checks | Node 26 |
+| CI `compose-smoke` | Whole stack behind nginx: deep-link refresh, API health and JSON errors through the proxy, CSP header | Docker |
 
 ## Isolation
 
@@ -148,6 +150,33 @@ Tests marked `network` contact OSV and deps.dev; run without them with
 The AI tests use a fake client. A model's behaviour under prompt injection
 cannot be unit tested; the tests verify the controls that bound any reply.
 
+### Phase 6
+
+| Test | Threat / requirement |
+|------|----------------------|
+| CSRF cookie echoed only on unsafe requests; API error codes and `Retry-After` surfaced | T-WEB-4 |
+| Post-login redirect accepts only same-site paths (`//evil`, `https://evil`, `/\evil` rejected) | T-WEB-10 |
+| Signed-out visitors are sent to login and back; wrong password is not treated as expiry; a 401 mid-session leads to login with a notice (this test found a bug: the guard did not re-check the session) | ADR-0015 |
+| Client-side validation blocks bad input before any request | — |
+| A double click starts exactly one scan | — |
+| Progress shown while running; polling stops when the scan finishes; failures explained; `analysis_incomplete` never shown as clean | FR-SCAN-3, FR-RISK-2 |
+| Findings severity filter reaches the API; finding sheet opens/closes; only `https:` reference links rendered; AI findings labelled | T-WEB-6, ADR-0007 |
+| Arrow-key tab navigation; axe finds no violations (contrast checked in a browser) | NFR-A11Y-1 |
+| JSON report: complete, sorted, deterministic, contains no secret, owner-only, 409 while unfinished | FR-REP-1, T-SEC-4, T-WEB-1 |
+
+## Manual end-to-end check (Phase 6)
+
+In a real browser against `docker compose up` (nginx on :8080): sign-in
+redirect with `next`, scan start, live progress, results with risk verdict,
+finding sheet as a true modal (`:modal`), focus moved inside, Escape closes it
+and focus returns to the opening button; refresh on
+`/scans/<id>?tab=dependencies` restores the page and tab; JSON report download
+`200 application/json` with 135 findings; no CSP errors in the console. Through
+the proxy, `/api/v1/does-not-exist` returns JSON 404, an unauthenticated
+`/api/v1/scans` returns JSON 401, and a forged `X-Forwarded-For` header was
+replaced by the real peer address. Found and fixed: progress bars used the
+browser's default green.
+
 ## Manual end-to-end check (Phase 5)
 
 Real pipeline after rebuild: `pallets/itsdangerous` scored 21.67 (all 69
@@ -182,5 +211,4 @@ worker and PostgreSQL; the worker workspace was empty afterwards.
 
 ## Planned
 
-- Frontend: Vitest + Testing Library (Phase 6).
 - End-to-end: Playwright user journey and secret-leak checks (Phase 8).

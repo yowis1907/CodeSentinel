@@ -12,7 +12,8 @@ message broker.
 
 ```mermaid
 flowchart LR
-    U[Browser<br/>React SPA] -- HTTPS + session cookie --> API[FastAPI API]
+    U[Browser<br/>React SPA] -- HTTPS + session cookie --> WEB[nginx<br/>static UI + /api proxy]
+    WEB --> API[FastAPI API]
     API -- SQL --> DB[(PostgreSQL)]
     API -- enqueue job ID --> R[(Valkey broker)]
     R --> W[Celery worker]
@@ -26,7 +27,8 @@ flowchart LR
 
 | Component | Responsibility | Trust level |
 |-----------|----------------|-------------|
-| React SPA | UI; no secrets; talks only to the API | Untrusted client |
+| React SPA | UI; no secrets; talks only to the API (ADR-0015) | Untrusted client |
+| nginx (`web`) | Serves the built UI, proxies `/api` on the same origin, sets CSP | Trusted |
 | FastAPI API | Auth, validation, authorization, enqueueing, reads | Trusted |
 | PostgreSQL | Persistent state, integrity constraints | Trusted |
 | Redis | Message broker, rate-limit counters | Trusted, no persistent data |

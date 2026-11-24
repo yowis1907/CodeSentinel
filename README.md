@@ -1,12 +1,14 @@
 # CodeSentinel
 
-> **Status: early development (Phase 5 — risk scoring, opt-in AI review).**
+> **Status: early development (Phase 6 — web interface).**
 > What runs today: account/session authentication with rate limiting, and
 > asynchronous scans of public GitHub repositories with Bandit, Gitleaks, Ruff,
 > OSV-Scanner and Syft: normalized, redacted, deduplicated findings, a
 > dependency inventory with known vulnerabilities, licenses and scope, a
-> CycloneDX SBOM, a documented risk score and an opt-in AI review, all through
-> the API. No frontend yet.
+> CycloneDX SBOM, a documented risk score and an opt-in AI review, through the
+> API and a web interface (scan list, live progress, findings, dependencies,
+> coverage, JSON report and SBOM downloads). SARIF, finding management and
+> GitHub integration come next.
 
 CodeSentinel is a security-focused analysis platform for GitHub repositories.
 It runs established open-source scanners against a repository, normalizes their
@@ -69,9 +71,20 @@ Copy-Item .env.example .env   # then set POSTGRES_PASSWORD to a random value
 docker compose up -d --build
 ```
 
-The API listens on `http://127.0.0.1:8000`; interactive docs at
-`http://127.0.0.1:8000/api/docs`. Migrations run automatically through the
+Open the app at **`http://127.0.0.1:8080`** (nginx serves the UI and proxies
+`/api`). The API is also published on `http://127.0.0.1:8000`; interactive docs
+at `http://127.0.0.1:8000/api/docs`. Migrations run automatically through the
 `migrate` service.
+
+Frontend development with hot reload (needs Node 26, see `frontend/.nvmrc`;
+the API must be running):
+
+```powershell
+cd frontend
+npm ci
+npm run dev      # http://127.0.0.1:5173, proxies /api to :8000
+npm test ; npm run lint ; npx tsc -p .
+```
 
 Tests (Docker must be running for integration tests; Gitleaks must be on
 `PATH` or in `CS_SCANNER_BIN_DIR`, see

@@ -4,7 +4,7 @@ name: codesentinel
 x-backend: &backend
   build: ./backend
   image: codesentinel-backend:dev
-  environment:
+  environment: &backend-env
     CS_ENVIRONMENT: ${CS_ENVIRONMENT:-development}
     CS_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-codesentinel}
     CS_REDIS_URL: redis://valkey:6379/0
@@ -62,6 +62,11 @@ services:
 
   api:
     <<: *backend
+    environment:
+      <<: *backend-env
+      # Trust X-Forwarded-For from the web proxy. The API port is published on
+      # localhost only, so no other host can reach it to forge the header.
+      FORWARDED_ALLOW_IPS: "*"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -105,6 +110,29 @@ services:
         condition: service_healthy
     healthcheck:
       disable: true
+    restart: unless-stopped
+
+  web:
+    # Built UI + reverse proxy: the browser talks to one origin (ADR-0015).
+    build: ./frontend
+    image: codesentinel-web:dev
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M
     restart: unless-stopped
 
 volumes:

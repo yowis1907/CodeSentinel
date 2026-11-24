@@ -196,3 +196,12 @@ def test_ai_review_endpoint_is_owner_only(app: FastAPI, client: TestClient) -> N
     with TestClient(app, base_url="https://testserver") as bob:
         signup_and_login(bob, "bob@example.com")
         assert bob.get(f"/api/v1/scans/{scan_id}/ai-review").status_code == 404
+
+
+def test_report_of_unfinished_scan_is_a_conflict(client: TestClient) -> None:
+    csrf = signup_and_login(client, "alice@example.com")
+    scan_id = post_scan(client, csrf).json()["id"]
+    response = client.get(f"/api/v1/scans/{scan_id}/report")
+    assert response.status_code == 409
+    assert response.json()["detail"] == "scan_not_finished"
+    assert client.get(f"/api/v1/scans/{uuid.uuid4()}/report").status_code == 404

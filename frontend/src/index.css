@@ -1,0 +1,100 @@
+@import "@fontsource-variable/public-sans";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+@import "tailwindcss";
+
+/*
+  Design tokens. A cool "inspection report" palette: slate ink on a pale
+  grey-green sheet, one steel-blue action colour, and severity colours chosen
+  for at least 4.5:1 contrast on white.
+*/
+@theme {
+  --font-sans: "Public Sans Variable", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  --color-sheet: #f4f6f5;
+  --color-panel: #ffffff;
+  --color-ink: #1b2430;
+  --color-muted: #56616d;
+  --color-rule: #d4dade;
+  --color-accent: #1f5f8b;
+  --color-accent-strong: #174a6d;
+  --color-accent-soft: #e3edf4;
+
+  --color-sev-critical: #9b1c31;
+  --color-sev-high: #b13d0b;
+  --color-sev-medium: #855600;
+  --color-sev-low: #3f6212;
+  --color-sev-info: #475569;
+  --color-ok: #2d6a4f;
+  --color-warn: #855600;
+  --color-fail: #9b1c31;
+}
+
+html {
+  background: var(--color-sheet);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "tnum" 1;
+}
+
+/* One visible focus style everywhere (WCAG 2.4.7). */
+:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+input[type="checkbox"] {
+  accent-color: var(--color-accent);
+}
+
+/* Progress bars in the brand colour; the native default (green) reads as "done". */
+progress {
+  appearance: none;
+  border: 0;
+  background: var(--color-rule);
+}
+progress::-webkit-progress-bar {
+  background: var(--color-rule);
+}
+progress::-webkit-progress-value {
+  background: var(--color-accent);
+}
+progress::-moz-progress-bar {
+  background: var(--color-accent);
+}
+
+/* Finding detail opens as a modal side sheet (native <dialog>). */
+dialog.sheet {
+  margin: 0 0 0 auto;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: min(44rem, 100vw);
+  max-width: 100vw;
+  border: 0;
+  border-left: 1px solid var(--color-rule);
+  padding: 0;
+  background: var(--color-panel);
+  color: var(--color-ink);
+}
+dialog.sheet::backdrop {
+  background: rgb(27 36 48 / 0.35);
+}
+dialog.sheet[open] {
+  animation: sheet-in 160ms ease-out;
+}
+@keyframes sheet-in {
+  from {
+    transform: translateX(1.5rem);
+    opacity: 0.6;
+  }
+}

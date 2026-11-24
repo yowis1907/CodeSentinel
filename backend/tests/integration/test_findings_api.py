@@ -191,3 +191,40 @@ def test_job_row_has_tool_versions(db_session: Session, scanned: str) -> None:
     job = db_session.get(ScanJob, uuid.UUID(scanned))
     assert job is not None
     assert set(job.tool_versions) == {"bandit", "gitleaks", "ruff", "osv-scanner", "syft"}
+
+
+def test_json_report_download_is_complete_and_redacted(client: TestClient, scanned: str) -> None:
+    response = client.get(f"/api/v1/scans/{scanned}/report")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/json")
+    assert "attachment" in response.headers["content-disposition"]
+    assert FAKE_GITHUB_TOKEN not in response.text
+    report = response.json()
+    assert report["report"]["format"] == "codesentinel-scan-report"
+    assert (
+        report["repository"]["commit"]
+        == client.get(f"/api/v1/scans/{scanned}").json()["commit_sha"]
+    )
+    assert set(report["scan"]["tool_versions"]) >= {"bandit", "gitleaks", "ruff"}
+    assert report["risk"]["assessment"] == "issues_detected"
+    assert report["findings"] and report["dependencies"]
+    assert report["limitations"]
+    order = ["critical", "high", "medium", "low", "info"]
+    ranks = [order.index(f["severity"]) for f in report["findings"]]
+    assert ranks == sorted(ranks)
+
+
+def test_json_report_is_deterministic_apart_from_timestamp(
+    client: TestClient, scanned: str
+) -> None:
+    first = client.get(f"/api/v1/scans/{scanned}/report").json()
+    second = client.get(f"/api/v1/scans/{scanned}/report").json()
+    first["report"].pop("generated_at")
+    second["report"].pop("generated_at")
+    assert first == second
+
+
+def test_json_report_is_owner_only(app: FastAPI, client: TestClient, scanned: str) -> None:
+    with TestClient(app, base_url="https://testserver") as bob:
+        signup_and_login(bob, "bob@example.com")
+        assert bob.get(f"/api/v1/scans/{scanned}/report").status_code == 404

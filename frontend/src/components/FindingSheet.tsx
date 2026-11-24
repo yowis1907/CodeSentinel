@@ -1,0 +1,118 @@
+import { useEffect, useId, useRef } from "react";
+
+import type { Finding } from "../api/types";
+import { CATEGORY_LABEL } from "../lib/text";
+import { SeverityBadge } from "./SeverityBadge";
+
+function safeExternalUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Finding detail in a native modal <dialog>: focus is trapped and restored by
+ * the browser, Escape closes it, and the page behind becomes inert.
+ */
+export function FindingSheet({ finding, onClose }: { finding: Finding | null; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (finding && !dialog.open) dialog.showModal?.();
+    if (!finding && dialog.open) dialog.close?.();
+  }, [finding]);
+
+  const link =
+    safeExternalUrl(finding?.details["more_info"]) ??
+    safeExternalUrl(finding?.details["rule_url"]) ??
+    safeExternalUrl(finding?.details["osv_url"]);
+
+  return (
+    <dialog ref={ref} className="sheet" aria-labelledby={titleId} onClose={onClose}>
+      {finding && (
+        <div className="flex h-full flex-col">
+          <div className="flex items-start gap-4 border-b border-rule px-6 py-4">
+            <div className="flex-1">
+              <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
+                <SeverityBadge severity={finding.severity} />
+                <span>{CATEGORY_LABEL[finding.category]}</span>
+                <span>{finding.confidence} confidence</span>
+              </div>
+              <h2 id={titleId} className="mt-2 text-lg font-semibold">{finding.title}</h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => ref.current?.close()}
+              className="rounded border border-rule px-3 py-1 text-sm hover:border-ink"
+            >
+              Close
+            </button>
+          </div>
+
+          <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5 text-sm">
+            {finding.source === "ai" && (
+              <p className="border-l-4 border-accent bg-accent-soft px-3 py-2">
+                AI suggestion. Not reported by a scanner and not verified; confirm it before acting.
+                It does not affect the risk score.
+              </p>
+            )}
+            <section>
+              <h3 className="font-medium">Location</h3>
+              <p className="mt-1 font-mono text-xs break-all">
+                {finding.file_path}
+                {finding.line_start ? `, line ${finding.line_start}` : ""}
+                {finding.line_end && finding.line_end !== finding.line_start ? `–${finding.line_end}` : ""}
+              </p>
+            </section>
+            <section>
+              <h3 className="font-medium">What was found</h3>
+              <p className="mt-1 whitespace-pre-line">{finding.description}</p>
+            </section>
+            {finding.evidence && (
+              <section>
+                <h3 className="font-medium">Evidence</h3>
+                <p className="mt-1 text-xs text-muted">Credential-like values are replaced with [REDACTED].</p>
+                <pre className="mt-2 overflow-x-auto bg-sheet p-3 font-mono text-xs leading-relaxed">
+                  <code>{finding.evidence}</code>
+                </pre>
+              </section>
+            )}
+            <section>
+              <h3 className="font-medium">How to fix</h3>
+              <p className="mt-1 whitespace-pre-line">{finding.remediation}</p>
+            </section>
+            <section>
+              <h3 className="font-medium">Reference</h3>
+              <dl className="mt-1 grid grid-cols-[7rem_1fr] gap-y-1">
+                <dt className="text-muted">Tool</dt>
+                <dd>{finding.tool}</dd>
+                <dt className="text-muted">Rule</dt>
+                <dd className="font-mono text-xs">{finding.rule_id}</dd>
+                {finding.cwe && (
+                  <>
+                    <dt className="text-muted">Weakness</dt>
+                    <dd>{finding.cwe}</dd>
+                  </>
+                )}
+                <dt className="text-muted">Status</dt>
+                <dd>{finding.status.replace("_", " ")}</dd>
+              </dl>
+              {link && (
+                <a href={link} target="_blank" rel="noreferrer noopener" className="mt-2 inline-block text-accent underline">
+                  Rule documentation
+                </a>
+              )}
+            </section>
+          </div>
+        </div>
+      )}
+    </dialog>
+  );
+}
