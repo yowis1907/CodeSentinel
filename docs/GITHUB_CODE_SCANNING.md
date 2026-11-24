@@ -21,3 +21,8 @@ same trust context as the report and checkout. This action accepts a report
 file supplied by the caller. For local scans, download it from the web UI.
 It checks the report against the checkout commit and requires a completed
 scan so an incomplete report cannot replace results from a complete scan.
+
+Private repositories need an eligible plan and GitHub Code Security (or
+GitHub Advanced Security) enabled to upload to code scanning. A workflow
+token's permissions cannot enable the feature.
+See [GitHub's private repository requirements](https://docs.github.com/en/code-security/reference/code-scanning/troubleshoot-analysis-errors/private-repository-enablement).
