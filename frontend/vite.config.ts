@@ -13,6 +13,7 @@ export default defineConfig({
   },
   build: { sourcemap: false },
   test: {
+    include: ["src/test/**/*.test.{ts,tsx}"],
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     css: false,

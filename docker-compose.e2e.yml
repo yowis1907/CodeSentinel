@@ -1,0 +1,34 @@
+name: codesentinel-e2e
+
+x-fixture-env: &fixture-env
+  CS_ENVIRONMENT: test
+  CS_GITHUB_TOKEN: ""
+  CS_ANTHROPIC_API_KEY: ""
+  PYTHONPATH: /app
+
+services:
+  postgres:
+    ports: !reset []
+  api:
+    command: ["python", "/fixtures/offline.py", "api"]
+    environment: *fixture-env
+    ports: !reset []
+    volumes:
+      - ./frontend/e2e/offline.py:/fixtures/offline.py:ro
+  worker:
+    command: ["python", "/fixtures/offline.py", "worker"]
+    environment: *fixture-env
+    volumes:
+      - ./frontend/e2e/offline.py:/fixtures/offline.py:ro
+  beat:
+    environment: *fixture-env
+  web:
+    environment:
+      CS_ENVIRONMENT: "${E2E_WEB_ENVIRONMENT:-test}"
+    ports: !override ["127.0.0.1:${E2E_PORT:-8080}:8080"]
+    networks: [default, edge]
+
+networks:
+  default:
+    internal: true
+  edge:
