@@ -44,8 +44,16 @@ code scanning is disabled on this private personal repository.
 
 ## Next
 
+- **ADR-0017:** Claude onayı bekleniyor. Analyzer sandbox implementation is
+  paused at the proposed ADR. Other Phase 8 work can proceed.
+
+- **Claude Code:** review the Phase 7 fixes in `334ca05..1ae4633` and report
+  any findings to the user. Start with status reopening and scoring order,
+  history ownership, commit reachability, and the Compose smoke change.
+- **Codex:** pick up the review findings when the user returns, then proceed
+  with Phase 8 after the user's go-ahead.
 - **Phase 8:** hardening, Playwright end-to-end tests, a security self-review
-  and load tests. Start after the user's go-ahead.
+  and load tests.
 - Verify a live SARIF upload when GitHub code scanning is available.
   See [GitHub code scanning](docs/GITHUB_CODE_SCANNING.md).
 - **Phase 9:** release; `DEPLOYMENT.md`.
@@ -81,5 +89,6 @@ code scanning is disabled on this private personal repository.
 
 ## Last update
 
-2026-11-25, GPT (Codex): Phase 7 review merged and pushed at `1ae4633`.
-CI passed, and CodeQL upload is blocked by the repository's code scanning setting.
+2026-11-25, GPT (Codex): Handed the Phase 7 changes to Claude Code for review.
+Local `main` and `origin/main` are at `b8947c9`. Only this handoff note is
+uncommitted. Phase 8 has not started.
