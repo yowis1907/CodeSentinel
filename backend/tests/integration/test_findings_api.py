@@ -1,4 +1,5 @@
-"""Findings API: real analyzers end-to-end, filters, ownership, no secret leakage."""
+"""Findings, dependencies and SBOM APIs: real analyzers end-to-end, filters,
+ownership, no secret leakage. OSV-Scanner needs network access."""
 
 import io
 import tarfile
@@ -17,6 +18,8 @@ from app.services import scan_runner
 from tests.analyzers.fixtures import FAKE_GITHUB_TOKEN, write_vulnerable_repo
 from tests.fakes import FakeGitHub
 from tests.integration.helpers import signup_and_login
+
+pytestmark = pytest.mark.network
 
 
 def tarball_of(root: Path) -> bytes:
@@ -61,7 +64,7 @@ class _NoClose:
         return None
 
 
-def test_real_scan_produces_findings_from_all_three_tools(
+def test_real_scan_produces_findings_from_all_tools(
     client: TestClient, scanned: str, db_session: Session
 ) -> None:
     scan = client.get(f"/api/v1/scans/{scanned}").json()
@@ -71,14 +74,56 @@ def test_real_scan_produces_findings_from_all_three_tools(
         "bandit": "ok",
         "gitleaks": "ok",
         "ruff": "ok",
+        "osv-scanner": "ok",
+        "syft": "ok",
     }
     assert all(v["version"] for v in analyzers.values())
 
     page = client.get(f"/api/v1/scans/{scanned}/findings?limit=200").json()
     tools = {f["tool"] for f in page["items"]}
-    assert tools == {"bandit", "gitleaks", "ruff"}
-    assert page["counts"]["category"].keys() >= {"security", "secret", "quality"}
+    assert tools == {"bandit", "gitleaks", "ruff", "osv-scanner"}
+    assert page["counts"]["category"].keys() >= {"security", "secret", "quality", "dependency"}
     assert all(f["status"] == "open" for f in page["items"])
+    deps = scan["coverage"]["dependencies"]
+    assert deps["total"] >= 1 and deps["vulnerable"] >= 1
+    assert deps["sbom"]["format"] == "cyclonedx-json"
+
+
+def test_dependencies_endpoint_and_filters(client: TestClient, scanned: str) -> None:
+    base = f"/api/v1/scans/{scanned}/dependencies"
+    page = client.get(base).json()
+    jinja = next(d for d in page["items"] if d["name"] == "jinja2")
+    assert jinja["version"] in ("2.10", "2.10.0")  # OSV-Scanner normalizes versions
+    assert jinja["is_direct"] is True and jinja["is_pinned"] is True
+    assert jinja["vulnerabilities"]
+    assert all(v["osv_id"] for v in jinja["vulnerabilities"])
+    assert jinja["recommended_version"]
+
+    vulnerable = client.get(f"{base}?vulnerable=true").json()["items"]
+    assert vulnerable and all(d["vulnerabilities"] for d in vulnerable)
+    assert client.get(f"{base}?q=jinja").json()["total"] == 1
+    assert client.get(f"{base}?license_category=bogus").status_code == 422
+
+
+def test_sbom_download(client: TestClient, scanned: str) -> None:
+    response = client.get(f"/api/v1/scans/{scanned}/sbom")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/vnd.cyclonedx+json")
+    assert "attachment" in response.headers["content-disposition"]
+    assert len(response.headers["x-content-sha256"]) == 64
+    sbom = response.json()
+    assert sbom["bomFormat"] == "CycloneDX"
+    assert any(c.get("name") == "jinja2" for c in sbom["components"])
+    assert FAKE_GITHUB_TOKEN not in response.text
+
+
+def test_other_users_cannot_read_dependencies_or_sbom(
+    app: FastAPI, client: TestClient, scanned: str
+) -> None:
+    with TestClient(app, base_url="https://testserver") as bob:
+        signup_and_login(bob, "bob@example.com")
+        assert bob.get(f"/api/v1/scans/{scanned}/dependencies").status_code == 404
+        assert bob.get(f"/api/v1/scans/{scanned}/sbom").status_code == 404
 
 
 def test_secret_never_appears_in_any_api_response(client: TestClient, scanned: str) -> None:
@@ -145,4 +190,4 @@ def test_finding_must_belong_to_the_given_scan(client: TestClient, scanned: str)
 def test_job_row_has_tool_versions(db_session: Session, scanned: str) -> None:
     job = db_session.get(ScanJob, uuid.UUID(scanned))
     assert job is not None
-    assert set(job.tool_versions) == {"bandit", "gitleaks", "ruff"}
+    assert set(job.tool_versions) == {"bandit", "gitleaks", "ruff", "osv-scanner", "syft"}

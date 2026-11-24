@@ -25,13 +25,14 @@ from app.ingestion.github import GitHubClient
 from app.ingestion.inventory import build_inventory
 from app.models.scan_job import ScanJob, ScanStatus
 from app.repositories import scans as scan_repo
+from app.services import dependencies as dependencies_service
 from app.services import findings as findings_service
 
 logger = logging.getLogger(__name__)
 
 SessionFactory = Callable[[], AbstractContextManager[Session]]
 
-COVERAGE_VERSION = 2
+COVERAGE_VERSION = 3
 _INCOMPLETE = (AnalyzerStatus.FAILED, AnalyzerStatus.TIMEOUT)
 
 
@@ -144,6 +145,7 @@ def _execute(
     # Findings, coverage and final status are committed together, so a crash
     # never leaves half a result visible (DATABASE_DESIGN.md "Transactions").
     summary = findings_service.persist(db, job, results)
+    dependency_summary = dependencies_service.persist(db, job, results)
     incomplete = [r.name for r in results if r.status in _INCOMPLETE]
     job.tool_versions = {r.name: r.version for r in results if r.version}
     job.coverage = {
@@ -154,6 +156,7 @@ def _execute(
         "analyzers": {r.name: r.coverage_entry() for r in results},
         "incomplete_analyzers": incomplete,
         "findings": summary,
+        "dependencies": dependency_summary,
     }
     status = ScanStatus.PARTIAL if incomplete else ScanStatus.COMPLETED
     _finish(db, job, status=status, error_code="analyzer_failed" if incomplete else None)
