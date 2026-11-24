@@ -1,11 +1,12 @@
 # CodeSentinel
 
-> **Status: early development (Phase 4 — dependencies, SBOM, licenses).**
+> **Status: early development (Phase 5 — risk scoring, opt-in AI review).**
 > What runs today: account/session authentication with rate limiting, and
 > asynchronous scans of public GitHub repositories with Bandit, Gitleaks, Ruff,
 > OSV-Scanner and Syft: normalized, redacted, deduplicated findings, a
-> dependency inventory with known vulnerabilities and licenses, and a CycloneDX
-> SBOM, all through the API. No frontend or risk score yet.
+> dependency inventory with known vulnerabilities, licenses and scope, a
+> CycloneDX SBOM, a documented risk score and an opt-in AI review, all through
+> the API. No frontend yet.
 
 CodeSentinel is a security-focused analysis platform for GitHub repositories.
 It runs established open-source scanners against a repository, normalizes their
@@ -25,7 +26,8 @@ independently audited.
 | Dependency vulnerabilities | OSV-Scanner / OSV API | 4 ✓ |
 | SBOM | Syft (CycloneDX JSON) | 4 ✓ |
 | License inventory | deps.dev via OSV-Scanner | 4 ✓ |
-| AI explanations (opt-in) | LLM API, structured output | 5 |
+| Risk score | Documented model (ADR-0013) | 5 ✓ |
+| AI explanations (opt-in) | Claude API, structured output | 5 ✓ |
 | Reports | JSON, SARIF | 6–7 |
 
 Verified scanner findings and AI-generated suggestions are always labeled

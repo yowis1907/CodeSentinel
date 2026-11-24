@@ -20,3 +20,5 @@ Use [0000-template.md](0000-template.md) for new records.
 | [0010](0010-valkey-and-rate-limiting.md) | Valkey broker, fail-closed rate limiting | Accepted |
 | [0011](0011-analyzer-hardening-and-finding-identity.md) | Analyzer hardening and finding identity | Accepted |
 | [0012](0012-dependencies-sbom-licenses.md) | OSV-Scanner, deps.dev licenses, Syft SBOM | Accepted |
+| [0013](0013-risk-scoring-model.md) | Risk scoring model and calibration | Accepted |
+| [0014](0014-ai-provider-claude.md) | AI review with Claude via the Anthropic SDK | Accepted |

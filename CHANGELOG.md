@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Phase 5 risk scoring (ADR-0013): 0–100 overall and per-category scores with
+  a stored breakdown, exclusions and floors; an assessment that distinguishes
+  "no issues" from "no issues in analyzed files" and "analysis incomplete".
+  Calibrated on real scans.
+- Dependency scope (runtime / development / unknown) from manifests.
+- Opt-in AI review with Claude (ADR-0007, ADR-0014): `ai_review` flag on scan
+  creation, `GET /scans/{id}/ai-review`, `ai_reviews` table, AI observations as
+  unscored `source = "ai"` findings, separate rate limit.
+
+### Changed
+
+- The risk model draft from Phase 0 overstated risk for development-only
+  dependencies and example code; it now applies scope factors, one penalty per
+  package and a cap on test/example code (ADR-0013).
+
+### Added (Phase 4)
+
 - Phase 4 dependency analysis (ADR-0012): OSV-Scanner adapter with full
   dependency inventory, advisory grouping, CVSS-based severity, fixed and
   recommended versions; direct/transitive and pinned/unpinned classification

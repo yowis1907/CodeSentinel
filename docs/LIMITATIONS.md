@@ -82,11 +82,25 @@ fix is implemented and tested.
 - Public GitHub repositories only.
 - No PDF reports in the MVP (JSON and SARIF only).
 
+## Risk score (Phase 5)
+
+- The score summarizes what the tools reported; it is not a measure of how
+  secure a repository is. A score of 0 never means "secure".
+- Constants were calibrated on a handful of repositories (ADR-0013) and are
+  judgment calls; they are versioned and may change.
+- Test/example code is recognized by path names only.
+- Dependency scope is inferred from manifests; transitive packages of projects
+  that have runtime dependencies are `unknown` and weighted at half.
+
 ## AI
 
 - AI suggestions can be wrong and are never treated as verified findings.
 - Prompt injection can influence AI text; it cannot change scores or verified
-  findings.
+  findings, and observations must point inside the excerpts that were sent.
+- The AI review was developed and tested against a fake model client. It has
+  **not been exercised against the live Claude API** in this environment
+  because no API key was available.
+- Only the highest-severity 12 eligible findings are reviewed per scan.
 
 ## Security status
 

@@ -6,7 +6,8 @@
 
 **Implemented so far:** `users`, `sessions` (Phase 1), `repositories`,
 `scan_jobs` (Phase 2), `tracked_issues`, `findings` (Phase 3), `dependencies`,
-`vulnerabilities`, `dependency_vulnerabilities`, `sbom_records` (Phase 4). The
+`vulnerabilities`, `dependency_vulnerabilities`, `sbom_records` (Phase 4),
+`ai_reviews` (Phase 5). The
 other tables below are designed and will be added
 with their features.
 
@@ -189,6 +190,26 @@ Index: `(scan_job_id, name)`.
 ### dependency_vulnerabilities
 `PRIMARY KEY (dependency_id, vulnerability_id)`, plus `fixed_versions jsonb`
 and `next_safe_version`. Index on `vulnerability_id`.
+
+Phase 5 added `scope` (`runtime`, `development`, `unknown`; `CHECK`) to
+`dependencies`, used by the risk model (ADR-0013).
+
+### ai_reviews (Phase 5)
+| Column | Type | Notes |
+|--------|------|-------|
+| id | uuid PK | |
+| scan_job_id | uuid FK | `UNIQUE`, cascade |
+| status | text | `CHECK`: ok, skipped, refused, truncated, invalid_output, error |
+| error, model | text | |
+| prompt_version | integer | |
+| summary | text | redacted |
+| reviews | jsonb | `[{finding_id, explanation, false_positive_likelihood, suggested_fix}]` |
+| findings_sent, dropped, input_tokens, output_tokens | integer | |
+| created_at | timestamptz | |
+
+`scan_jobs.risk_score`, `security_score`, `secrets_score`, `dependency_score`
+and `quality_score` are filled when a scan finishes; the breakdown is in
+`scan_jobs.coverage.risk`.
 
 ### sbom_records
 `id, scan_job_id FK (cascade), format ('cyclonedx-json'), spec_version,

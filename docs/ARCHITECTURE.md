@@ -123,22 +123,30 @@ fingerprint) that carries status such as *false positive*. See
 
 ## 7. Risk scoring (summary)
 
-Scores range from 0 (lowest risk) to 100 (highest risk).
+Scores range from 0 (lowest risk) to 100 (highest risk). Full model,
+constants and calibration: [ADR-0013](adr/0013-risk-scoring-model.md).
 
-- Penalty per finding: `w(severity) × c(confidence)` with
-  `w = {critical: 10, high: 5, medium: 2, low: 0.5, info: 0}` and
-  `c = {high: 1.0, medium: 0.6, low: 0.3}`.
-- Category risk: `R = 100 × (1 − e^(−P/λ))`, where `P` is the category's total
-  penalty and `λ` a scale constant (initially 25).
-- Overall risk: weighted sum of categories (security 0.35, secrets 0.25,
-  dependencies 0.25, quality 0.15), with a floor of 70 when any verified
-  `critical` finding exists.
-- AI suggestions never affect the score.
-- Coverage does not change the number; it determines the displayed state
-  (*no issues*, *no issues in analyzed files*, *analysis incomplete*).
+- Penalty per finding: `w(severity) × c(confidence) × m(context)`; development
+  dependencies and test/example code are discounted.
+- Advisories of one package count once; test/example code is capped per category.
+- Category risk: `R = 100 × (1 − e^(−P/λ))` with a per-category `λ`.
+- Overall: weighted sum (security 0.35, secrets 0.25, dependencies 0.25,
+  quality 0.15), floored at 70 for a high-confidence critical finding in
+  production code and at 50 for a probable secret in production code.
+- Never counted: AI suggestions, license findings, and issues the user marked
+  false positive, accepted risk or resolved.
+- Coverage does not change the number; it determines the displayed assessment
+  (`no_issues_detected`, `no_issues_in_analyzed_files`, `analysis_incomplete`,
+  `issues_detected`).
 
-Constants are provisional and will be calibrated and recorded in an ADR in
-Phase 5.
+## 7a. Opt-in AI review
+
+Runs in the worker after the analyzers and before results are written, only
+for scans created with `ai_review: true`. See
+[ADR-0007](adr/0007-ai-analysis-boundary.md) (boundary) and
+[ADR-0014](adr/0014-ai-provider-claude.md) (implementation). Output is stored
+in `ai_reviews`; observations become `source = "ai"` findings that are never
+scored.
 
 ## 8. External communication
 
@@ -148,7 +156,7 @@ Phase 5.
 | `codeload.github.com` | Tarball download (redirect target) | Only allowed redirect host |
 | `api.osv.dev` | Vulnerability data (via OSV-Scanner) | Package names and versions only |
 | `api.deps.dev` | License data (via OSV-Scanner) | Package names and versions only |
-| LLM provider | Opt-in explanations | Redacted excerpts only, never secrets |
+| `api.anthropic.com` | Opt-in AI review (Claude) | Only when the user opts in and a key is configured; ≤ 12 redacted excerpts, never secret/dependency/license findings |
 
 ## 9. Deployment
 

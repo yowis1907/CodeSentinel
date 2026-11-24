@@ -92,7 +92,7 @@ allowlist, TLS verification, timeouts and response-size limits.
 |---------|--------------|------|
 | GitHub | Repository owner/name | Every scan |
 | api.osv.dev, api.deps.dev | Package names and versions from manifests/lockfiles | Every scan with dependencies |
-| LLM provider | Redacted excerpts | Opt-in only (Phase 5) |
+| Anthropic (Claude API) | ≤ 12 security/quality findings with ≤ 40 redacted lines of context each; never secret, dependency or license findings | Only for scans where the user set `ai_review: true` and the server has `CS_ANTHROPIC_API_KEY` |
 
 ## 9. Data retention
 
