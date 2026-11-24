@@ -4,6 +4,8 @@ Download SARIF from a completed scan. In the web UI, select **Scan a specific
 commit** and enter the full commit SHA. API callers can set `commit_sha` in
 the scan request. For pull requests, scan the public repository and the exact
 commit checked out by the upload job.
+For a fork PR, use the public fork URL and head SHA. The synthetic merge SHA
+may be rejected if it is outside the repository's supported branch history.
 The export publishes open scanner findings and omits evidence and AI output.
 
 In an existing Actions job on a runner with Bash and jq, check out the

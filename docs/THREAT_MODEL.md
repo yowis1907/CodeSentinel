@@ -96,6 +96,7 @@ flowchart LR
 | T-ING-13 | E | Dependency tooling executes repository code (OSV-Scanner call analysis runs build scripts) | `--no-call-analysis=all`; no package installation anywhere | Low |
 | T-ING-14 | I | Package names/versions disclosed to third parties (OSV, deps.dev) | Only names and versions, never source; documented | Accepted |
 | T-ING-15 | T | Misleading dependency results from unpinned versions | Unpinned → `low` confidence with an explicit note | Medium |
+| T-ING-16 | T | A fork-network commit is attributed to the wrong repository | Require a branch head in the named repository or ancestry of its default branch tip before downloading an explicit SHA | Low |
 
 ### Web application (TA1, TA2)
 

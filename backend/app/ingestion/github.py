@@ -18,6 +18,7 @@ import httpx
 
 from app.core.config import Settings
 from app.ingestion.errors import (
+    CommitNotReachableError,
     DownloadTooLargeError,
     RepositoryNotAllowedError,
     RepositoryNotFoundError,
@@ -116,13 +117,14 @@ class GitHubClient:
 
         canonical_owner = str(data["owner"]["login"])
         canonical_name = str(data["name"])
-        commit = self._get_json(
-            f"/repos/{quote(canonical_owner, safe='')}/{quote(canonical_name, safe='')}"
-            f"/commits/{quote(commit_sha or branch, safe='')}"
-        )
+        path = f"/repos/{quote(canonical_owner, safe='')}/{quote(canonical_name, safe='')}"
+        commit = self._get_json(f"{path}/commits/{quote(branch, safe='')}")
         sha = str(commit.get("sha", "")) if isinstance(commit, dict) else ""
-        if not _SHA.fullmatch(sha) or (commit_sha is not None and sha != commit_sha):
+        if not _SHA.fullmatch(sha):
             raise TransientIngestionError("Invalid commit SHA from GitHub")
+        if commit_sha is not None and commit_sha != sha:
+            self._require_reachable_commit(path, commit_sha, sha)
+            sha = commit_sha
 
         return RepoMetadata(
             github_id=int(data["id"]),
@@ -133,6 +135,30 @@ class GitHubClient:
             size_kb=size_kb,
             commit_sha=sha,
         )
+
+    def _require_reachable_commit(self, path: str, sha: str, default_sha: str) -> None:
+        if not _SHA.fullmatch(sha):
+            raise CommitNotReachableError
+        try:
+            # This endpoint is scoped to branch heads in the named repository.
+            heads = self._get_json(f"{path}/commits/{sha}/branches-where-head")
+            if isinstance(heads, list) and any(
+                isinstance(head, dict)
+                and isinstance(head.get("commit"), dict)
+                and head["commit"].get("sha") == sha
+                for head in heads
+            ):
+                return
+            # The named repository's default tip was resolved above. An exact
+            # merge base proves the requested SHA is an ancestor of that tip.
+            comparison = self._get_json(f"{path}/compare/{sha}...{default_sha}?per_page=1")
+        except RepositoryNotFoundError as exc:
+            raise CommitNotReachableError from exc
+        if isinstance(comparison, dict):
+            base = comparison.get("merge_base_commit")
+            if isinstance(base, dict) and base.get("sha") == sha:
+                return
+        raise CommitNotReachableError
 
     def download_tarball(self, owner: str, name: str, commit_sha: str, dest: Path) -> int:
         """Stream the tarball of ``commit_sha`` to ``dest``. Returns bytes written."""

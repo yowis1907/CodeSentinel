@@ -89,6 +89,9 @@ fix is implemented and tested.
 ## Scope
 
 - Public GitHub repositories only.
+- Exact commit scans require a branch tip or a commit in the default branch
+  history of the named repository. For a fork PR, use the fork's public URL
+  and its branch tip. GitHub-generated PR merge commits may be rejected.
 - JSON and SARIF exports are available. PDF is deferred.
 - Resolved findings reopen when found again and count in the new scan.
   False positives and accepted risks persist. Stored risk scores are snapshots.

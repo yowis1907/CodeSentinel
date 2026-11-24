@@ -8,6 +8,7 @@ from pydantic import SecretStr
 
 from app.core.config import Settings
 from app.ingestion.errors import (
+    CommitNotReachableError,
     DownloadTooLargeError,
     RepositoryNotAllowedError,
     RepositoryNotFoundError,
@@ -36,9 +37,34 @@ def test_metadata_happy_path() -> None:
 def test_metadata_resolves_requested_commit() -> None:
     fake = FakeGitHub(commit_sha="b" * 40)
     assert client(fake).get_metadata(REF, commit_sha=fake.commit_sha).commit_sha == fake.commit_sha
-    assert fake.requests[-1].url.path == f"/repos/octo/repo/commits/{fake.commit_sha}"
-    with pytest.raises(RepositoryNotFoundError):
+    assert fake.requests[-1].url.path == "/repos/octo/repo/commits/main"
+    with pytest.raises(CommitNotReachableError):
         client(fake).get_metadata(REF, commit_sha=SHA)
+
+
+@pytest.mark.parametrize("membership", ["branch", "ancestor", "fork"])
+def test_requested_commit_requires_repository_branch_evidence(membership: str) -> None:
+    sha = "b" * 40
+    fake = FakeGitHub()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path.endswith(f"/{sha}"):
+            return httpx.Response(200, json={"sha": sha})
+        if path.endswith("/branches-where-head"):
+            heads = [{"name": "topic", "commit": {"sha": sha}}] if membership == "branch" else []
+            return httpx.Response(200, json=heads)
+        if "/compare/" in path:
+            base = sha if membership == "ancestor" else SHA
+            return httpx.Response(200, json={"merge_base_commit": {"sha": base}})
+        return fake.handler(request)
+
+    github = GitHubClient(Settings(environment="test"), transport=httpx.MockTransport(handler))
+    if membership == "fork":
+        with pytest.raises(CommitNotReachableError):
+            github.get_metadata(REF, commit_sha=sha)
+    else:
+        assert github.get_metadata(REF, commit_sha=sha).commit_sha == sha
 
 
 def test_private_repository_is_rejected() -> None:
