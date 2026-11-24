@@ -92,6 +92,10 @@ flowchart LR
 | T-ING-9 | T | **Suppression by the scanned repository**: `# nosec`, `# noqa`, `.bandit`, `pyproject.toml`, `ruff.toml`, `.gitleaks.toml`, `.gitleaksignore` hide findings | Tools run with our own config and flags that ignore repository config and inline suppressions (ADR-0011) | Medium (Gitleaks `gitleaks:allow` comments cannot be disabled) |
 | T-ING-10 | I | Analyzer subprocess reads application secrets from its environment | Tools get a minimal allowlisted environment; no `CS_*` variables | Low |
 | T-ING-11 | D | Tool emits unbounded output or findings | Output size cap; per-analyzer findings cap after merging duplicates | Low |
+| T-ING-12 | T | Repository hides vulnerable dependencies via `osv-scanner.toml` ignores, `.gitignore`d lockfiles or `.syft.yaml` excludes | Our own `--config` / `-c`, `--no-ignore`; tested with hostile fixtures (ADR-0012) | Low |
+| T-ING-13 | E | Dependency tooling executes repository code (OSV-Scanner call analysis runs build scripts) | `--no-call-analysis=all`; no package installation anywhere | Low |
+| T-ING-14 | I | Package names/versions disclosed to third parties (OSV, deps.dev) | Only names and versions, never source; documented | Accepted |
+| T-ING-15 | T | Misleading dependency results from unpinned versions | Unpinned → `low` confidence with an explicit note | Medium |
 
 ### Web application (TA1, TA2)
 
@@ -143,6 +147,8 @@ flowchart LR
 | T-ING-1 to T-ING-4, T-ING-6 | Implemented and tested | Phase 2 (`app/ingestion/`) |
 | T-ING-5, T-ING-7 | Implemented: job and per-tool time limits with process-group kill, output caps, worker resource limits, non-root, read-only FS | Phase 3 (`app/analyzers/process.py`) |
 | T-ING-9, T-ING-10, T-ING-11 | Implemented and tested with the real tools | Phase 3 (ADR-0011) |
+| T-ING-12, T-ING-13, T-ING-15 | Implemented and tested with the real tools | Phase 4 (ADR-0012) |
+| T-SC-4 | Advisory and license data parsed defensively, length-limited, never executed | Phase 4 |
 | T-SEC-1 | Implemented: Gitleaks `--redact=100`, secondary redaction of all evidence, values never stored; API responses tested for absence of the secret | Phase 3 |
 | T-SEC-2 | Log redaction implemented; GitHub token never sent to redirect hosts | Phase 1–2 |
 | T-SEC-3, T-SEC-4 | Not yet applicable (AI, reports) | Phase 5–7 |

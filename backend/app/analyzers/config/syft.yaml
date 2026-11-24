@@ -1,0 +1,11 @@
+# CodeSentinel's Syft configuration, passed with -c so a scanned repository's
+# .syft.yaml is never used. No network lookups, no update checks.
+check-for-app-update: false
+golang:
+  search-remote-licenses: false
+java:
+  use-network: false
+python:
+  search-remote-licenses: false
+javascript:
+  search-remote-licenses: false

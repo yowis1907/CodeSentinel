@@ -59,6 +59,24 @@ fix is implemented and tested.
   *false positive* does not carry over.
 - Files larger than 1 MB are not scanned for secrets.
 
+## Dependencies, SBOM and licenses (Phase 4)
+
+- Dependency analysis needs network access to `api.osv.dev` and
+  `api.deps.dev`. If they are unreachable, the OSV-Scanner analyzer fails and
+  the scan is `partial`.
+- Package names and versions are sent to those services (never source code).
+- Unpinned requirements (`flask>=2`) are checked at the lowest matching
+  version; results are `low` confidence and may not match what is installed.
+- Direct/transitive classification is Python-only (requirements, PEP 621,
+  Poetry, Pipfile). `setup.py` is never executed, so dependencies declared only
+  there are classified as unknown.
+- License data comes from deps.dev and is missing for some packages
+  (`unknown`). License categories are a coarse automated classification, not
+  legal advice; licenses of the scanned project itself are not evaluated.
+- The SBOM reflects what Syft finds in the repository files; it is not an SBOM
+  of an installed environment or a built artifact.
+- At most 10,000 dependencies are stored per scan.
+
 ## Scope
 
 - Public GitHub repositories only.

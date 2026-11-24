@@ -5,7 +5,9 @@
 > request as any migration.
 
 **Implemented so far:** `users`, `sessions` (Phase 1), `repositories`,
-`scan_jobs` (Phase 2), `tracked_issues`, `findings` (Phase 3). The other tables below are designed and will be added
+`scan_jobs` (Phase 2), `tracked_issues`, `findings` (Phase 3), `dependencies`,
+`vulnerabilities`, `dependency_vulnerabilities`, `sbom_records` (Phase 4). The
+other tables below are designed and will be added
 with their features.
 
 ## Conventions
@@ -160,28 +162,38 @@ ADR-0011.
 |--------|------|-------|
 | id | uuid PK | |
 | scan_job_id | uuid FK | cascade |
-| ecosystem | text | `PyPI` initially |
-| name, version | text | version nullable when unpinned |
+| ecosystem | text | `PyPI`, `npm`, ... as reported by OSV-Scanner |
+| name, version | text | version as resolved (lowest match when unpinned) |
 | purl | text | package URL |
-| is_direct | boolean | nullable when unknown |
+| is_direct | boolean | nullable when unknown (ADR-0012) |
+| is_pinned | boolean | exact pin or lockfile |
 | manifest_path | text | file it came from |
-| license_spdx, license_category | text | Phase 4 |
+| licenses | jsonb | list of license strings from deps.dev |
+| license_category | text | `CHECK` in permissive / weak-copyleft / strong-copyleft / network-copyleft / unknown |
+| vulnerability_count | integer | advisory groups |
+| recommended_version | text | lowest version clearing all advisories with a fix |
+
+Index: `(scan_job_id, name)`.
 
 ### vulnerabilities (OSV cache, shared)
 | Column | Type | Notes |
 |--------|------|-------|
 | id | uuid PK | |
-| osv_id | text | `UNIQUE` |
-| aliases | jsonb | CVE/GHSA IDs |
+| osv_id | text | `UNIQUE`; GHSA ID preferred as the group's primary |
+| aliases | jsonb | CVE/GHSA/PYSEC IDs |
 | summary | text | |
-| severity | text | normalized |
-| modified_at | timestamptz | from OSV |
+| severity | text | from CVSS, or `medium` when unknown |
+| cvss_score | text | as reported |
+| created_at, updated_at | timestamptz | refreshed on every scan that sees it |
 
 ### dependency_vulnerabilities
-`PRIMARY KEY (dependency_id, vulnerability_id)`, plus `fixed_versions jsonb`.
+`PRIMARY KEY (dependency_id, vulnerability_id)`, plus `fixed_versions jsonb`
+and `next_safe_version`. Index on `vulnerability_id`.
 
 ### sbom_records
-`id, scan_job_id FK, format ('cyclonedx-json'), spec_version, sha256, content jsonb, created_at`.
+`id, scan_job_id FK (cascade), format ('cyclonedx-json'), spec_version,
+component_count, sha256 (canonical JSON), content jsonb, created_at`;
+`UNIQUE (scan_job_id, format)`.
 
 ### reports
 `id, scan_job_id FK, format ('json','sarif','pdf'), created_by FK → users, sha256, created_at`.

@@ -1,0 +1,3 @@
+# CodeSentinel's OSV-Scanner configuration (intentionally empty). Passed with
+# --config so a scanned repository's osv-scanner.toml cannot ignore
+# vulnerabilities or override packages (ADR-0011, ADR-0012).

@@ -36,6 +36,8 @@ def write_vulnerable_repo(root: Path) -> Path:
     (root / "app").mkdir(parents=True, exist_ok=True)
     (root / "app" / "core.py").write_text(VULNERABLE_PY)
     (root / "app" / "settings.py").write_text(f"GITHUB_TOKEN = '{FAKE_GITHUB_TOKEN}'\n")
+    # A pinned dependency with long-published advisories.
+    (root / "requirements.txt").write_text("jinja2==2.10\n")
     # Attempts by the repository author to silence every tool:
     (root / "pyproject.toml").write_text(
         "[tool.ruff]\nexclude = ['*']\n[tool.ruff.lint]\nignore = ['ALL']\n"

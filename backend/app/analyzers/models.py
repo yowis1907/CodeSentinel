@@ -125,6 +125,8 @@ class AnalyzerResult:
     duration_ms: int = 0
     error: str | None = None
     dropped: int = 0  # findings rejected during normalization (e.g. unsafe paths)
+    # Non-finding outputs, e.g. the dependency inventory or the SBOM document.
+    artifacts: dict[str, Any] = field(default_factory=dict)
 
     def coverage_entry(self) -> dict[str, Any]:
         return {

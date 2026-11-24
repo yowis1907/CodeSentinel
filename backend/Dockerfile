@@ -25,6 +25,21 @@ RUN tar -xzf /tmp/gitleaks.tar.gz -C /usr/local/bin gitleaks \
  && chmod 0755 /usr/local/bin/gitleaks \
  && /usr/local/bin/gitleaks version
 
+# --- osv-scanner and syft: pinned releases, verified against published SHA-256 --
+FROM ${PYTHON_IMAGE} AS depscanners
+ARG OSV_SCANNER_VERSION=2.7.1
+ARG SYFT_VERSION=1.57.2
+ADD --checksum=sha256:fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8 \
+    https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64 \
+    /usr/local/bin/osv-scanner
+ADD --checksum=sha256:ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b \
+    https://github.com/anchore/syft/releases/download/v${SYFT_VERSION}/syft_${SYFT_VERSION}_linux_amd64.tar.gz \
+    /tmp/syft.tar.gz
+RUN tar -xzf /tmp/syft.tar.gz -C /usr/local/bin syft \
+ && chmod 0755 /usr/local/bin/osv-scanner /usr/local/bin/syft \
+ && /usr/local/bin/osv-scanner --version \
+ && /usr/local/bin/syft version
+
 # --- runtime stage ------------------------------------------------------------
 FROM ${PYTHON_IMAGE} AS runtime
 ENV PATH="/opt/venv/bin:${PATH}" \
@@ -37,6 +52,7 @@ RUN groupadd --system --gid 10001 app \
  && chmod 0700 /workspaces
 COPY --from=build /opt/venv /opt/venv
 COPY --from=gitleaks /usr/local/bin/gitleaks /usr/local/bin/gitleaks
+COPY --from=depscanners /usr/local/bin/osv-scanner /usr/local/bin/syft /usr/local/bin/
 WORKDIR /app
 COPY --chown=root:root alembic.ini ./
 COPY --chown=root:root migrations ./migrations

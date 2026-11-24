@@ -246,3 +246,85 @@ def test_reaper_leaves_healthy_jobs_alone(
     assert scan_runner.fail_stale_scans(db_session, settings) == 0
     db_session.refresh(job)
     assert job.status == ScanStatus.QUEUED.value
+
+
+class ArtifactAnalyzer(Analyzer):
+    """Emits a dependency inventory and an SBOM, like OSV-Scanner and Syft."""
+
+    name = executable = "artifacts"
+
+    def version(self, ctx: AnalyzerContext) -> str | None:
+        return "1.0"
+
+    def analyze(self, ctx: AnalyzerContext) -> tuple[list[NormalizedFinding], int]:
+        vuln = {
+            "osv_id": "GHSA-test-0001",
+            "aliases": ["CVE-2099-0001"],
+            "summary": "Test advisory",
+            "severity": "high",
+            "cvss_score": "8.1",
+            "fixed_versions": ["2.10.1"],
+            "next_safe_version": "2.10.1",
+        }
+        self.artifacts = {
+            "dependencies": [
+                {
+                    "ecosystem": "PyPI",
+                    "name": "jinja2",
+                    "version": "2.10",
+                    "purl": "pkg:pypi/jinja2@2.10",
+                    "is_direct": True,
+                    "is_pinned": True,
+                    "manifest_path": "requirements.txt",
+                    "licenses": ["BSD-3-Clause"],
+                    "license_category": "permissive",
+                    "vulnerabilities": [vuln, vuln],
+                    "recommended_version": "2.10.1",
+                },
+                {
+                    "ecosystem": "PyPI",
+                    "name": "markupsafe",
+                    "version": "1.0",
+                    "purl": "pkg:pypi/markupsafe@1.0",
+                    "is_direct": False,
+                    "is_pinned": True,
+                    "manifest_path": "poetry.lock",
+                    "licenses": [],
+                    "license_category": "unknown",
+                    "vulnerabilities": [vuln],
+                    "recommended_version": None,
+                },
+            ],
+            "sbom": {
+                "bomFormat": "CycloneDX",
+                "specVersion": "1.7",
+                "components": [
+                    {"type": "library", "name": "jinja2", "purl": "pkg:pypi/jinja2@2.10"}
+                ],
+            },
+        }
+        return [], 0
+
+
+def test_dependencies_advisories_and_sbom_are_persisted(
+    db_session: Session, job: ScanJob, fake_github: FakeGitHub, settings: Settings
+) -> None:
+    from app.models.dependency import Dependency, DependencyVulnerability, SbomRecord, Vulnerability
+
+    run(db_session, job, fake_github, settings, analyzers=[ArtifactAnalyzer()])
+    assert job.status == ScanStatus.COMPLETED.value
+    summary = job.coverage["dependencies"]
+    assert summary["total"] == 2
+    assert (summary["direct"], summary["transitive"], summary["vulnerable"]) == (1, 1, 2)
+    assert summary["sbom"] == {"format": "cyclonedx-json", "components": 1}
+
+    deps = db_session.scalars(select(Dependency).where(Dependency.scan_job_id == job.id)).all()
+    assert {d.name: d.vulnerability_count for d in deps} == {"jinja2": 2, "markupsafe": 1}
+    # The shared advisory is stored once; duplicate links within a package are collapsed.
+    assert len(db_session.scalars(select(Vulnerability)).all()) == 1
+    assert len(db_session.scalars(select(DependencyVulnerability)).all()) == 2
+
+    record = db_session.scalars(select(SbomRecord).where(SbomRecord.scan_job_id == job.id)).one()
+    component = record.content["components"][0]
+    assert component["licenses"] == [{"license": {"name": "BSD-3-Clause"}}]
+    assert len(record.sha256) == 64

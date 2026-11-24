@@ -1,9 +1,11 @@
+import json
 import uuid
 from enum import StrEnum
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, Response, status
 
+from app.analyzers.licenses import LicenseCategory
 from app.analyzers.models import Category, Severity
 from app.api.deps import (
     AuthDep,
@@ -14,9 +16,11 @@ from app.api.deps import (
     SettingsDep,
     enforce_rate_limit,
 )
+from app.repositories import dependencies as dependency_repo
 from app.repositories import findings as finding_repo
 from app.repositories import scans as scan_repo
 from app.repositories.findings import FindingFilter
+from app.schemas.dependencies import DependencyOut, DependencyPage
 from app.schemas.findings import FindingOut, FindingPage
 from app.schemas.scans import ScanCreateRequest, ScanOut, ScanPage
 from app.services import scans as scan_service
@@ -28,6 +32,12 @@ class ToolName(StrEnum):
     BANDIT = "bandit"
     GITLEAKS = "gitleaks"
     RUFF = "ruff"
+    OSV_SCANNER = "osv-scanner"
+
+
+def _require_scan(db: DbDep, auth: AuthDep, scan_id: uuid.UUID) -> None:
+    if scan_repo.get_for_user(db, user_id=auth.user.id, job_id=scan_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")  # T-WEB-1
 
 
 @router.post("", status_code=status.HTTP_202_ACCEPTED)
@@ -126,3 +136,54 @@ def get_finding(scan_id: uuid.UUID, finding_id: uuid.UUID, auth: AuthDep, db: Db
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
     return FindingOut.from_row(*row)
+
+
+@router.get("/{scan_id}/dependencies")
+def list_dependencies(
+    scan_id: uuid.UUID,
+    auth: AuthDep,
+    db: DbDep,
+    vulnerable: bool | None = None,
+    direct: bool | None = None,
+    license_category: Annotated[list[LicenseCategory] | None, Query()] = None,
+    q: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
+) -> DependencyPage:
+    _require_scan(db, auth, scan_id)
+    flt = dependency_repo.DependencyFilter(
+        vulnerable=vulnerable,
+        direct=direct,
+        license_categories=tuple(c.value for c in license_category or []),
+        query=q,
+    )
+    deps, total = dependency_repo.list_for_scan(
+        db, scan_id=scan_id, flt=flt, limit=limit, offset=offset
+    )
+    vulns = dependency_repo.vulnerabilities_for(db, [d.id for d in deps])
+    return DependencyPage(
+        items=[DependencyOut.build(d, vulns.get(d.id, [])) for d in deps],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get(
+    "/{scan_id}/sbom",
+    responses={200: {"content": {"application/vnd.cyclonedx+json": {}}}},
+)
+def get_sbom(scan_id: uuid.UUID, auth: AuthDep, db: DbDep) -> Response:
+    _require_scan(db, auth, scan_id)
+    record = dependency_repo.get_sbom(db, scan_id=scan_id)
+    if record is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No SBOM for this scan")
+    body = json.dumps(record.content, ensure_ascii=False, indent=2)
+    return Response(
+        content=body,
+        media_type="application/vnd.cyclonedx+json",
+        headers={
+            "Content-Disposition": f'attachment; filename="sbom-{scan_id}.cdx.json"',
+            "X-Content-SHA256": record.sha256,
+        },
+    )
