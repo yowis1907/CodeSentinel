@@ -1,8 +1,9 @@
 # CodeSentinel
 
-> **Status: early development (Phase 0 — engineering foundation).**
-> Nothing is runnable yet. This README describes the planned system and will be
-> updated as features are actually implemented.
+> **Status: early development (Phase 1 — backend foundation).**
+> What runs today: the API with health checks and account/session
+> authentication on PostgreSQL. Repository scanning is not implemented yet.
+> The tables below describe the planned system.
 
 CodeSentinel is a security-focused analysis platform for GitHub repositories.
 It runs established open-source scanners against a repository, normalizes their
@@ -49,8 +50,36 @@ React + TypeScript frontend.
 | [Database design](docs/DATABASE_DESIGN.md) | Schema, constraints, ownership rules |
 | [Threat model](docs/THREAT_MODEL.md) | Assets, actors, threats and mitigations |
 | [Security architecture](docs/SECURITY_ARCHITECTURE.md) | Security controls |
+| [API specification](docs/API_SPECIFICATION.md) | Endpoints implemented so far |
+| [Testing strategy](docs/TESTING_STRATEGY.md) | Test layers and security tests |
 | [Limitations](docs/LIMITATIONS.md) | What CodeSentinel does not do |
 | [ADRs](docs/adr/README.md) | Architecture decisions |
+
+## Running locally
+
+Requirements: Docker with Compose. For running tests outside Docker:
+[uv](https://docs.astral.sh/uv/).
+
+```powershell
+Copy-Item .env.example .env   # then set POSTGRES_PASSWORD to a random value
+docker compose up -d --build
+```
+
+The API listens on `http://127.0.0.1:8000`; interactive docs at
+`http://127.0.0.1:8000/api/docs`. Migrations run automatically through the
+`migrate` service.
+
+Tests (Docker must be running for integration tests):
+
+```powershell
+cd backend
+uv sync
+uv run pytest
+uv run ruff check . ; uv run ruff format --check . ; uv run mypy
+```
+
+See [docs/TESTING_STRATEGY.md](docs/TESTING_STRATEGY.md) and
+[docs/API_SPECIFICATION.md](docs/API_SPECIFICATION.md).
 
 ## Roadmap
 

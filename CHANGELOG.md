@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Phase 1 backend foundation: FastAPI application with JSON logging and
+  security headers, PostgreSQL via SQLAlchemy 2 and Alembic, initial migration
+  (`users`, `sessions`).
+- Account registration, login, logout and current-user endpoints with Argon2id
+  password hashing, server-side sessions stored as token hashes, idle and
+  absolute expiry, and CSRF protection.
+- Liveness and readiness health endpoints.
+- Unit and integration tests (Testcontainers PostgreSQL), including
+  authentication, CSRF and migration round-trip tests.
+- Dockerfile (non-root, digest-pinned base) and Docker Compose stack with a
+  migration service.
+- GitHub Actions CI (lint, format, types, tests, image build), CodeQL and
+  Dependabot configuration; actions pinned to commit SHAs.
+- ADR-0009 (synchronous SQLAlchemy), API specification, testing strategy.
 - Phase 0 engineering foundation: requirements, architecture, database design,
   threat model, security architecture, known limitations.
 - Architecture Decision Records 0001–0008.
