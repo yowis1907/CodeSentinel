@@ -131,6 +131,23 @@ flowchart LR
 | T-SC-3 | T | Compromised scanner binary or image | Pinned versions and image digests; checksums verified at build | Medium |
 | T-SC-4 | T | Malicious advisory or package metadata | Schema validation; length limits; rendered as text | Low |
 
+## 5a. Implementation status
+
+| Threat IDs | Status | Where |
+|------------|--------|-------|
+| T-WEB-1, T-WEB-3, T-WEB-4, T-WEB-5, T-WEB-6, T-WEB-8 | Implemented and tested | Phase 1 (`app/api`, `app/services/auth.py`) |
+| T-WEB-2, T-WEB-7 | Implemented and tested | Phase 2 (`app/core/rate_limit.py`, ADR-0010) |
+| T-ING-1 to T-ING-4, T-ING-6 | Implemented and tested | Phase 2 (`app/ingestion/`) |
+| T-ING-5, T-ING-7 | Partially: job time limit, worker resource limits, non-root, read-only FS | Per-tool timeouts arrive with analyzers (Phase 3) |
+| T-SEC-2 | Log redaction implemented; GitHub token never sent to redirect hosts | Phase 1–2 |
+| T-SEC-1, T-SEC-3, T-SEC-4 | Not yet applicable | Phase 3+ |
+| T-AI-* | Not yet applicable | Phase 5 |
+| T-SC-1, T-SC-2 | Locked dependencies, SHA-pinned actions, Dependabot | Phase 1 |
+
+New residual risk found in Phase 2: the broker has persistence disabled, so a
+Valkey restart drops queued jobs; the reaper marks them failed (availability,
+not confidentiality).
+
 ## 6. Assumptions
 
 - The host, Docker engine and PostgreSQL/Redis instances are not compromised.

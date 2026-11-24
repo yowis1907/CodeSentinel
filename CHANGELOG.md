@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Phase 2 repository ingestion: strict GitHub URL parsing, GitHub client with
+  redirect allowlist and streamed size caps, safe tarball extraction (links and
+  special files skipped, traversal rejected, file and size caps), repository
+  inventory (languages, configuration files, project types).
+- `repositories` and `scan_jobs` tables with a partial unique index preventing
+  duplicate active scans.
+- Scan API: `POST /scans`, `GET /scans`, `GET /scans/{id}` with ownership checks.
+- Celery worker and beat with Valkey broker; stale-job reaper; workspace
+  cleanup after every job.
+- Fail-closed rate limiting for login, registration and scan creation
+  (ADR-0010).
 - Phase 1 backend foundation: FastAPI application with JSON logging and
   security headers, PostgreSQL via SQLAlchemy 2 and Alembic, initial migration
   (`users`, `sessions`).
