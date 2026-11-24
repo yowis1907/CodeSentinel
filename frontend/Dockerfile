@@ -11,6 +11,11 @@ COPY . .
 RUN npm run build
 
 FROM ${NGINX_IMAGE} AS runtime
+USER root
+# Apply the fixed Alpine packages while the upstream base image catches up.
+RUN apk del nginx-module-geoip nginx-module-image-filter nginx-module-njs nginx-module-xslt
+RUN apk add --no-cache brotli-libs=1.2.1-r0 curl=8.23.0-r0 libcurl=8.23.0-r0 libexpat=2.10.0-r0 libxml2=2.13.9-r3 libxslt=1.1.43-r4 musl=1.2.6-r3 musl-utils=1.2.6-r3 nginx=1.30.7-r0 zlib=1.4-r0
+USER 101
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY nginx-start.sh /opt/nginx-start.sh
 COPY --from=build /src/dist /usr/share/nginx/html

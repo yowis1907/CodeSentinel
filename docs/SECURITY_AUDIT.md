@@ -16,6 +16,12 @@ scoring and SARIF. The fix reopens it before scoring and appends history in
 the same transaction. The rescan integration test also checks that explicit
 false positive and accepted risk decisions survive.
 
+The first image scan found fixable advisories in both base images, the
+Python image's package installer and the upstream Gitleaks binary.
+The runtime now uses a patched Python base without the package installer,
+fixed Alpine packages and Gitleaks rebuilt with a pinned Go toolchain and
+checksum-locked dependencies.
+
 ## Threat coverage
 
 Backend test paths below are relative to `backend/tests`. GitHub code
