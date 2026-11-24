@@ -9,10 +9,12 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.ingestion.github import GitHubClient
+from app.models.finding import FindingStatusHistory
 from app.models.scan_job import ScanJob
 from app.services import scan_runner
 from tests.analyzers.fixtures import FAKE_GITHUB_TOKEN, write_vulnerable_repo
@@ -228,3 +230,44 @@ def test_json_report_is_owner_only(app: FastAPI, client: TestClient, scanned: st
     with TestClient(app, base_url="https://testserver") as bob:
         signup_and_login(bob, "bob@example.com")
         assert bob.get(f"/api/v1/scans/{scanned}/report").status_code == 404
+
+
+def test_finding_status_and_sarif(
+    app: FastAPI, client: TestClient, scanned: str, db_session: Session
+) -> None:
+    base = f"/api/v1/scans/{scanned}"
+    finding = client.get(f"{base}/findings").json()["items"][0]
+    path = f"{base}/findings/{finding['id']}"
+    body = {"status": "false_positive", "reason": "Reviewed fixture"}
+    assert client.patch(path, json=body).status_code == 403
+    with TestClient(app, base_url="https://testserver") as bob:
+        csrf = signup_and_login(bob, "bob@example.com")
+        assert bob.patch(path, json=body, headers={"X-CSRF-Token": csrf}).status_code == 404
+        assert bob.get(f"{base}/sarif").status_code == 404
+
+    csrf = client.cookies["cs_csrf"]
+    headers = {"X-CSRF-Token": csrf}
+    assert client.patch(path, json={**body, "reason": " "}, headers=headers).status_code == 422
+    before = client.get(f"{base}/sarif")
+    assert before.status_code == 200
+    assert before.headers["content-type"] == "application/sarif+json"
+    assert before.json()["version"] == "2.1.0"
+    assert FAKE_GITHUB_TOKEN not in before.text
+    assert client.patch(path, json=body, headers=headers).json()["status"] == "false_positive"
+    assert client.get(path).json()["status"] == "false_positive"
+    after = client.get(f"{base}/sarif").json()
+    assert len(after["runs"][0]["results"]) == len(before.json()["runs"][0]["results"]) - 1
+    reopened = client.patch(path, json={**body, "status": "open"}, headers=headers)
+    assert reopened.status_code == 200
+    assert client.get(f"{base}/sarif").json() == before.json()
+    assert client.patch(path, json={**body, "status": "open"}, headers=headers).status_code == 200
+    history = db_session.scalars(
+        select(FindingStatusHistory).where(
+            FindingStatusHistory.tracked_issue_id == uuid.UUID(finding["tracked_issue_id"])
+        )
+    ).all()
+    assert {(row.old_status, row.new_status, row.reason) for row in history} == {
+        ("open", "false_positive", "Reviewed fixture"),
+        ("false_positive", "open", "Reviewed fixture"),
+    }
+    assert len(history) == 2

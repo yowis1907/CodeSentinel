@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Finding status updates with required reasons and append-only history.
+- SARIF 2.1.0 downloads and a GitHub Actions upload step with commit validation.
+- Optional exact commit SHA when starting a scan, including for pull request reports.
+
+### Added (Phase 6)
+
 - Phase 6 web interface (ADR-0015): React + TypeScript + Tailwind SPA with
   sign-in/registration, scan list, new-scan form with AI opt-in, live progress,
   risk verdict with its assessment, findings with filters and a detail sheet,

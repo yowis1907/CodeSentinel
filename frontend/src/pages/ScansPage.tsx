@@ -14,24 +14,32 @@ function NewScanForm() {
   const navigate = useNavigate();
   const create = useCreateScan();
   const [url, setUrl] = useState("");
+  const [commit, setCommit] = useState("");
   const [aiReview, setAiReview] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [commitError, setCommitError] = useState(false);
   const submitting = useRef(false);
-  const ids = { url: useId(), urlErr: useId(), ai: useId(), aiHelp: useId() };
+  const ids = { url: useId(), urlErr: useId(), commit: useId(), commitHelp: useId(), ai: useId(), aiHelp: useId() };
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     // Ref guard: two quick clicks must not start two scans.
     if (submitting.current) return;
     const value = url.trim();
+    const sha = commit.trim().toLowerCase();
     if (!GITHUB_URL.test(value)) {
       setError(describeError("invalid_url"));
       return;
     }
     setError(null);
+    if (sha && !/^[0-9a-f]{40}$/.test(sha)) {
+      setCommitError(true);
+      return;
+    }
+    setCommitError(false);
     submitting.current = true;
     try {
-      const scan = await create.mutateAsync({ repository_url: value, ai_review: aiReview });
+      const scan = await create.mutateAsync({ repository_url: value, ai_review: aiReview, commit_sha: sha || undefined });
       navigate(`/scans/${scan.id}`);
     } catch (e) {
       setError(describeError(e instanceof ApiError ? e.code : null));
@@ -71,6 +79,19 @@ function NewScanForm() {
           {error}
         </p>
       )}
+      <details className="mt-4 text-sm">
+        <summary className="cursor-pointer font-medium">Scan a specific commit</summary>
+        <label htmlFor={ids.commit} className="mt-2 block">Commit SHA</label>
+        <input id={ids.commit} value={commit} onChange={(event) => {
+          setCommit(event.target.value);
+          setCommitError(false);
+        }} spellCheck={false} aria-describedby={ids.commitHelp} aria-invalid={commitError}
+          className="mt-1 w-full max-w-md rounded border border-rule bg-panel px-3 py-2 font-mono" />
+        <p id={ids.commitHelp} role={commitError ? "alert" : undefined}
+          className={commitError ? "text-fail" : "text-muted"}>
+          {commitError ? "Enter a full 40-character hexadecimal SHA." : "Leave blank to scan the default branch."}
+        </p>
+      </details>
       <div className="mt-4 flex items-start gap-2">
         <input
           id={ids.ai}

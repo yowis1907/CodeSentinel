@@ -7,7 +7,7 @@
 **Implemented so far:** `users`, `sessions` (Phase 1), `repositories`,
 `scan_jobs` (Phase 2), `tracked_issues`, `findings` (Phase 3), `dependencies`,
 `vulnerabilities`, `dependency_vulnerabilities`, `sbom_records` (Phase 4),
-`ai_reviews` (Phase 5). The
+`ai_reviews` (Phase 5), and `finding_status_history` (Phase 7). The
 other tables below are designed and will be added
 with their features.
 
@@ -157,6 +157,10 @@ ADR-0011.
 | old_status, new_status | text |
 | reason | text |
 | created_at | timestamptz |
+
+Indexed by `tracked_issue_id`. Both statuses are constrained to the tracked
+issue states. Reasons are redacted before persistence. An identical retry
+adds no row. Deleting the parent issue or actor cascades to its history.
 
 ### dependencies
 | Column | Type | Notes |

@@ -10,7 +10,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.db.base import utcnow
-from app.models.finding import Finding, TrackedIssue
+from app.models.finding import Finding, FindingStatusHistory, TrackedIssue
 from app.models.scan_job import ScanJob
 
 BATCH = 500
@@ -119,6 +119,46 @@ def get_for_scan(
 ) -> tuple[Finding, str] | None:
     row = db.execute(_scoped(user_id, scan_id).where(Finding.id == finding_id)).one_or_none()
     return (row[0], row[1]) if row else None
+
+
+def update_status(
+    db: Session,
+    *,
+    user_id: uuid.UUID,
+    scan_id: uuid.UUID,
+    finding_id: uuid.UUID,
+    status: str,
+    reason: str,
+) -> Finding | None:
+    row = db.execute(
+        select(Finding, TrackedIssue)
+        .join(ScanJob, ScanJob.id == Finding.scan_job_id)
+        .join(TrackedIssue, TrackedIssue.id == Finding.tracked_issue_id)
+        .where(
+            Finding.id == finding_id,
+            ScanJob.id == scan_id,
+            ScanJob.user_id == user_id,
+            TrackedIssue.user_id == user_id,
+        )
+        .with_for_update(of=TrackedIssue)
+    ).one_or_none()
+    if row is None:
+        return None
+    finding, issue = row
+    if (issue.status, issue.status_reason) == (status, reason):
+        return finding
+    db.add(
+        FindingStatusHistory(
+            tracked_issue_id=issue.id,
+            actor_user_id=user_id,
+            old_status=issue.status,
+            new_status=status,
+            reason=reason,
+        )
+    )
+    issue.status = status
+    issue.status_reason = reason
+    return finding
 
 
 def facet_counts(db: Session, *, scan_id: uuid.UUID) -> dict[str, dict[str, int]]:

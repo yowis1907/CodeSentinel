@@ -92,6 +92,31 @@ describe("scan detail", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent("not verified");
   });
 
+  it("saves a finding status with its reason", async () => {
+    let status = "open";
+    const requests: unknown[] = [];
+    server.use(
+      http.get(`${API}/scans/s1/findings`, () =>
+        HttpResponse.json(findingPage([{ ...finding, status }])),
+      ),
+      http.patch(`${API}/scans/s1/findings/${finding.id}`, async ({ request }) => {
+        requests.push(await request.json());
+        status = "false_positive";
+        return HttpResponse.json({ ...finding, status });
+      }),
+    );
+    renderApp("/scans/s1");
+    await userEvent.click(await screen.findByRole("button", { name: finding.title }));
+    await userEvent.selectOptions(screen.getByLabelText("New status"), "false_positive");
+    await userEvent.type(screen.getByLabelText("Reason"), "Safe fixture");
+    await userEvent.click(screen.getByRole("button", { name: "Save status" }));
+    await waitFor(() => expect(screen.getByRole("dialog")).toHaveTextContent("false positive"));
+    expect(requests).toEqual([{ status: "false_positive", reason: "Safe fixture" }]);
+    expect(screen.getByRole("link", { name: "Download SARIF" })).toHaveAttribute(
+      "href", "/api/v1/scans/s1/sarif",
+    );
+  });
+
   it("supports arrow-key navigation between result tabs", async () => {
     renderApp("/scans/s1");
     const findingsTab = await screen.findByRole("tab", { name: /Findings/ });

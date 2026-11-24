@@ -2,7 +2,7 @@
 
 from app.models.ai_review import AiReview
 from app.models.dependency import Dependency, DependencyVulnerability, SbomRecord, Vulnerability
-from app.models.finding import Finding, TrackedIssue
+from app.models.finding import Finding, FindingStatusHistory, TrackedIssue
 from app.models.repository import Repository
 from app.models.scan_job import ScanJob, ScanStatus
 from app.models.user import User
@@ -13,6 +13,7 @@ __all__ = [
     "Dependency",
     "DependencyVulnerability",
     "Finding",
+    "FindingStatusHistory",
     "Repository",
     "SbomRecord",
     "ScanJob",

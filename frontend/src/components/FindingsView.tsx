@@ -175,7 +175,8 @@ export function FindingsView({ scanId }: { scanId: string }) {
         )}
       </div>
 
-      <FindingSheet finding={selected} onClose={() => setSelected(null)} />
+      <FindingSheet scanId={scanId} finding={selected} onClose={() => setSelected(null)}
+        onUpdate={(finding) => setSelected((current) => current?.id === finding.id ? finding : current)} />
     </div>
   );
 }

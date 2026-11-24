@@ -64,4 +64,26 @@ describe("scans list and new scan form", () => {
     await userEvent.click(screen.getByRole("button", { name: "Start scan" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("AI review is not configured on this server");
   });
+
+  it("validates and sends an exact commit SHA", async () => {
+    const requests: unknown[] = [];
+    server.use(http.post(`${API}/scans`, async ({ request }) => {
+      requests.push(await request.json());
+      return HttpResponse.json(scan(), { status: 202 });
+    }));
+    renderApp("/scans");
+    await userEvent.type(await screen.findByLabelText("Public GitHub repository"), "https://github.com/octo/repo");
+    await userEvent.click(screen.getByText("Scan a specific commit"));
+    const input = screen.getByLabelText("Commit SHA");
+    await userEvent.type(input, "main");
+    await userEvent.click(screen.getByRole("button", { name: "Start scan" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a full 40-character hexadecimal SHA.");
+    expect(requests).toEqual([]);
+    await userEvent.clear(input);
+    await userEvent.type(input, "B".repeat(40));
+    await userEvent.click(screen.getByRole("button", { name: "Start scan" }));
+    await waitFor(() => expect(requests).toEqual([{
+      repository_url: "https://github.com/octo/repo", ai_review: false, commit_sha: "b".repeat(40),
+    }]));
+  });
 });

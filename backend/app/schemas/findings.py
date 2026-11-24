@@ -1,10 +1,15 @@
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, StringConstraints
 
 from app.models.finding import Finding
+
+
+class FindingStatusUpdate(BaseModel):
+    status: Literal["open", "resolved", "false_positive", "accepted_risk"]
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 
 
 class FindingOut(BaseModel):

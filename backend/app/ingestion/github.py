@@ -100,7 +100,7 @@ class GitHubClient:
 
     # --- public API ----------------------------------------------------------
 
-    def get_metadata(self, ref: RepoRef) -> RepoMetadata:
+    def get_metadata(self, ref: RepoRef, *, commit_sha: str | None = None) -> RepoMetadata:
         owner, name = quote(ref.owner, safe=""), quote(ref.name, safe="")
         data = self._get_json(f"/repos/{owner}/{name}")
         if not isinstance(data, dict):
@@ -118,10 +118,10 @@ class GitHubClient:
         canonical_name = str(data["name"])
         commit = self._get_json(
             f"/repos/{quote(canonical_owner, safe='')}/{quote(canonical_name, safe='')}"
-            f"/commits/{quote(branch, safe='')}"
+            f"/commits/{quote(commit_sha or branch, safe='')}"
         )
         sha = str(commit.get("sha", "")) if isinstance(commit, dict) else ""
-        if not _SHA.fullmatch(sha):
+        if not _SHA.fullmatch(sha) or (commit_sha is not None and sha != commit_sha):
             raise TransientIngestionError("Invalid commit SHA from GitHub")
 
         return RepoMetadata(

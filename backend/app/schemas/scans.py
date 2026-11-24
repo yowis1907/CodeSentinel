@@ -12,6 +12,7 @@ class ScanCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     repository_url: str = Field(min_length=1, max_length=300)
+    commit_sha: str | None = Field(default=None, pattern=r"^[0-9a-f]{40}$")
     # Opt-in: sends short, redacted excerpts of flagged code to the AI provider.
     ai_review: bool = False
 

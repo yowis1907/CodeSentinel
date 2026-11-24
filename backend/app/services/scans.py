@@ -59,6 +59,7 @@ def create_scan(
     settings: Settings,
     dispatch: Dispatcher,
     ai_review: bool = False,
+    commit_sha: str | None = None,
 ) -> ScanJob:
     try:
         ref = parse_github_url(repository_url)
@@ -71,7 +72,7 @@ def create_scan(
         raise TooManyActiveScansError
 
     try:
-        meta = github.get_metadata(ref)
+        meta = github.get_metadata(ref, commit_sha=commit_sha)
     except IngestionError as exc:
         raise ScanRejectedError(exc.code) from exc
     except TransientIngestionError as exc:
