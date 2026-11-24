@@ -25,7 +25,12 @@ from app.repositories import findings as finding_repo
 from app.repositories import scans as scan_repo
 from app.repositories.findings import FindingFilter
 from app.schemas.dependencies import DependencyOut, DependencyPage
-from app.schemas.findings import FindingOut, FindingPage, FindingStatusUpdate
+from app.schemas.findings import (
+    FindingOut,
+    FindingPage,
+    FindingStatusHistoryOut,
+    FindingStatusUpdate,
+)
 from app.schemas.scans import AiReviewOut, ScanCreateRequest, ScanOut, ScanPage
 from app.services import findings as finding_service
 from app.services import scans as scan_service
@@ -150,6 +155,28 @@ def get_finding(scan_id: uuid.UUID, finding_id: uuid.UUID, auth: AuthDep, db: Db
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
     return FindingOut.from_row(*row)
+
+
+@router.get("/{scan_id}/findings/{finding_id}/history")
+def get_finding_history(
+    scan_id: uuid.UUID,
+    finding_id: uuid.UUID,
+    auth: AuthDep,
+    db: DbDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[FindingStatusHistoryOut]:
+    rows = finding_repo.list_status_history(
+        db,
+        user_id=auth.user.id,
+        scan_id=scan_id,
+        finding_id=finding_id,
+        limit=limit,
+        offset=offset,
+    )
+    if rows is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+    return [FindingStatusHistoryOut.model_validate(row) for row in rows]
 
 
 @router.patch("/{scan_id}/findings/{finding_id}")

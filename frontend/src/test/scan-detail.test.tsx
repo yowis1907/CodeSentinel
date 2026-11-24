@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { HttpResponse, http } from "msw";
@@ -104,6 +104,12 @@ describe("scan detail", () => {
         status = "false_positive";
         return HttpResponse.json({ ...finding, status });
       }),
+      http.get(`${API}/scans/s1/findings/${finding.id}/history`, () => HttpResponse.json(
+        status === "open" ? [] : [{
+          id: "h1", old_status: "open", new_status: status,
+          reason: "Safe fixture", created_at: "2026-11-25T12:00:00Z",
+        }],
+      )),
     );
     renderApp("/scans/s1");
     await userEvent.click(await screen.findByRole("button", { name: finding.title }));
@@ -112,6 +118,10 @@ describe("scan detail", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save status" }));
     await waitFor(() => expect(screen.getByRole("dialog")).toHaveTextContent("false positive"));
     expect(requests).toEqual([{ status: "false_positive", reason: "Safe fixture" }]);
+    const history = within(screen.getByRole("region", { name: "Status history" }));
+    expect(await history.findByText("Safe fixture")).toBeInTheDocument();
+    expect(history.getByText("open → false positive")).toBeInTheDocument();
+    expect(history.getByRole("time")).toHaveAttribute("datetime", "2026-11-25T12:00:00Z");
     expect(screen.getByRole("link", { name: "Download SARIF" })).toHaveAttribute(
       "href", "/api/v1/scans/s1/sarif",
     );

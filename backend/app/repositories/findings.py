@@ -61,6 +61,7 @@ def upsert_tracked_issues(
             .returning(TrackedIssue.id)
         ).all()
         if reopened:
+            created_at = utcnow()
             db.execute(
                 insert(FindingStatusHistory),
                 [
@@ -70,6 +71,7 @@ def upsert_tracked_issues(
                         "old_status": "resolved",
                         "new_status": "open",
                         "reason": reason,
+                        "created_at": created_at,
                     }
                     for issue_id in reopened
                 ],
@@ -188,11 +190,33 @@ def update_status(
             old_status=issue.status,
             new_status=status,
             reason=reason,
+            created_at=utcnow(),
         )
     )
     issue.status = status
     issue.status_reason = reason
     return finding
+
+
+def list_status_history(
+    db: Session,
+    *,
+    user_id: uuid.UUID,
+    scan_id: uuid.UUID,
+    finding_id: uuid.UUID,
+    limit: int,
+    offset: int,
+) -> Sequence[FindingStatusHistory] | None:
+    row = get_for_scan(db, user_id=user_id, scan_id=scan_id, finding_id=finding_id)
+    if row is None:
+        return None
+    return db.scalars(
+        select(FindingStatusHistory)
+        .where(FindingStatusHistory.tracked_issue_id == row[0].tracked_issue_id)
+        .order_by(FindingStatusHistory.created_at.desc(), FindingStatusHistory.id.desc())
+        .limit(limit)
+        .offset(offset)
+    ).all()
 
 
 def facet_counts(db: Session, *, scan_id: uuid.UUID) -> dict[str, dict[str, int]]:

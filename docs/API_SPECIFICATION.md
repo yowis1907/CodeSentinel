@@ -336,6 +336,15 @@ resolved issue seen again in a different scan reopens before scoring and
 records the scan and its owner in history. False positives and accepted
 risks stay dismissed. Stored risk scores remain snapshots.
 
+### `GET /scans/{id}/findings/{finding_id}/history`
+
+Requires a session cookie. Returns the tracked issue's history across scans,
+newest first. An issue with no changes returns `[]`.
+Use `limit` (1–100, default 20) and `offset` (default 0) to page results.
+Each item contains `id`, `old_status`, `new_status`, redacted `reason`,
+and `created_at`. A missing session returns `401`, a missing, foreign, or
+mismatched scan/finding pair returns `404`, and invalid parameters return `422`.
+
 ### `GET /scans/{id}/sarif`
 
 Requires a session cookie, a scan UUID in the path, and no body.
