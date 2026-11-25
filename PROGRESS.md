@@ -52,6 +52,10 @@ database connections.
 ADR-0017 [CI](https://github.com/yowis1907/CodeSentinel/actions/runs/45595212395)
 and [E2E](https://github.com/yowis1907/CodeSentinel/actions/runs/45595212882)
 passed at feature tip `9a813ec`, including Compose smoke and Trivy.
+The first `main` reruns at `fc3c936` failed before any job steps. GitHub's
+check annotations cite account payments or the Actions spending limit.
+[Main CI](https://github.com/yowis1907/CodeSentinel/actions/runs/45596260182)
+and [main E2E](https://github.com/yowis1907/CodeSentinel/actions/runs/45596260098).
 
 Phase 8 [CI](https://github.com/yowis1907/CodeSentinel/actions/runs/45502345470)
 and [E2E](https://github.com/yowis1907/CodeSentinel/actions/runs/45502345436)
@@ -67,6 +71,8 @@ still failed at upload because this private repo has code scanning disabled.
   k6 baseline against their evidence.
 - **Claude review of ADR-0017:** inspect merge commit `a07c275`, especially the
   finalize transport guard, Valkey permissions and lost-task cleanup.
+- **GitHub Actions:** rerun CI and E2E on `main` after the account billing
+  or spending limit issue is resolved.
 - Verify a live SARIF upload when GitHub code scanning is available.
   See [GitHub code scanning](docs/GITHUB_CODE_SCANNING.md).
 - **Phase 9:** release; `DEPLOYMENT.md`.
@@ -107,3 +113,5 @@ still failed at upload because this private repo has code scanning disabled.
 with `--no-ff` at `a07c275`. The frontend uses the upstream
 nginx-unprivileged slim 1.30.8 digest with no apk step. The backend image
 applies Debian DSA-6657-1. Both built images passed Trivy.
+GitHub accepted the `main` push and marked PR #2 merged. GitHub did not
+start the post-push checks because of the billing or spending limit issue.
