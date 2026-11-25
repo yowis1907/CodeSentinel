@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-11-25
+
+First release. It covers roadmap phases 0–9.
+
+### Added (Phase 9)
+
+- Production Compose override (`docker-compose.prod.yml`). It uses released
+  images and publishes only the web UI on localhost. It forces production
+  mode and Secure cookies, and bounds container logs.
+- Optional `CS_TRUSTED_PROXY_CIDRS` for the web container. Behind a TLS
+  proxy, the API rate limits then see real client addresses.
+- Single release version, reported by `GET /api/v1/health`.
+- Tag-triggered release workflow. It runs CI, then pushes images to GHCR. It
+  signs them with cosign (keyless) and attaches CycloneDX SBOM attestations
+  and build provenance.
+- Deployment guide, release checklist and updated security policy.
+
 ### Fixed
 
 - Hardened API and nginx headers, request limits, validation responses, and

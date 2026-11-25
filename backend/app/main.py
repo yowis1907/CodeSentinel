@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app import __version__
 from app.api.body_limit import RequestBodyLimit
 from app.api.v1 import router as v1_router
 from app.core.config import Settings, get_settings
@@ -26,7 +27,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(
         title="CodeSentinel API",
-        version="0.1.0",
+        version=__version__,
         # Interactive docs only outside production.
         docs_url=None if settings.is_production else "/api/docs",
         redoc_url=None,

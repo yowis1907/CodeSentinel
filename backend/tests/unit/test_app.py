@@ -1,5 +1,6 @@
 from fastapi.testclient import TestClient
 
+from app import __version__
 from app.core.config import Settings
 from app.main import create_app
 
@@ -8,7 +9,7 @@ def test_liveness_needs_no_database() -> None:
     client = TestClient(create_app(Settings(environment="test")))
     response = client.get("/api/v1/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    assert response.json() == {"status": "ok", "version": __version__}
 
 
 def test_security_headers_are_set() -> None:
