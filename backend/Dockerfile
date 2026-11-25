@@ -45,7 +45,11 @@ FROM ${PYTHON_IMAGE} AS runtime
 ENV PATH="/opt/venv/bin:${PATH}" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
-# The runtime uses the locked virtualenv and needs no system package installer.
+# Apply DSA-6657-1 until the pinned Python base contains it.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends --only-upgrade libzstd1 \
+ && rm -rf /var/lib/apt/lists/*
+# Python dependencies come from the locked virtualenv.
 RUN python -m pip uninstall --yes pip && rm -r /usr/local/lib/python3.13/ensurepip
 RUN groupadd --system --gid 10001 app \
  && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app \

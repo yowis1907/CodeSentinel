@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Update API and limitations documentation for Phase 7.
 - Pin the patched upstream nginx-unprivileged slim image and remove the
   Alpine package overrides from the nginx build.
+- Apply Debian's libzstd security update in the backend runtime image.
 
 ### Added
 
