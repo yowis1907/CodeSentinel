@@ -168,4 +168,4 @@ scored.
 
 Docker Compose runs `web`, `api`, `worker`, `analyzer`, `beat`, `postgres`
 and `valkey`, with a one-shot `migrate` service. Containers run as non-root
-with resource limits. Details follow in `DEPLOYMENT.md` (Phase 9).
+with resource limits. Production setup: [DEPLOYMENT.md](DEPLOYMENT.md).

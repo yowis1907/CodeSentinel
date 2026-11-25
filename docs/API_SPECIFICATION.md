@@ -28,7 +28,8 @@ account; registration 10/hour per IP; scan creation 20/hour per user.
 ## Health
 
 ### `GET /health`
-Liveness. No dependencies checked. `200 {"status": "ok"}`
+Liveness. No dependencies checked. `200 {"status": "ok", "version": "1.0.0"}`.
+The version is the running release (public, like the image tag).
 
 ### `GET /health/ready`
 Readiness; checks the database. `200 {"status": "ready"}` or
