@@ -166,6 +166,6 @@ scored.
 
 ## 9. Deployment
 
-Docker Compose runs `api`, `worker`, `beat`, `postgres` and `valkey` (and,
-from Phase 6, the built frontend). Containers run as non-root with resource limits. Details follow in
-`DEPLOYMENT.md` (Phase 9).
+Docker Compose runs `web`, `api`, `worker`, `analyzer`, `beat`, `postgres`
+and `valkey`, with a one-shot `migrate` service. Containers run as non-root
+with resource limits. Details follow in `DEPLOYMENT.md` (Phase 9).
