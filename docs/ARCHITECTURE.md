@@ -6,9 +6,9 @@
 ## 1. Overview
 
 CodeSentinel is a modular monolith ([ADR-0001](adr/0001-modular-monolith.md)).
-One Python codebase runs as two processes: the **API** (FastAPI) and the
-**worker** (Celery). PostgreSQL holds all persistent state; Redis is the
-message broker.
+One Python codebase supplies the FastAPI API, the trusted Celery worker,
+the offline Celery analyzer and the scheduler. PostgreSQL holds persistent
+state and Valkey brokers tasks.
 
 ```mermaid
 flowchart LR
@@ -17,6 +17,8 @@ flowchart LR
     API -- SQL --> DB[(PostgreSQL)]
     API -- enqueue job ID --> R[(Valkey broker)]
     R --> W[Celery worker]
+    R --> A[Offline Celery analyzer]
+    A -- finalize continuation --> R
     W -- SQL --> DB
     W -- metadata, tarball --> GH[GitHub API / codeload]
     W -- advisories --> OSV[OSV API]
@@ -31,9 +33,10 @@ flowchart LR
 | nginx (`web`) | Serves the built UI, proxies `/api` on the same origin, sets CSP | Trusted |
 | FastAPI API | Auth, validation, authorization, enqueueing, reads | Trusted |
 | PostgreSQL | Persistent state, integrity constraints | Trusted |
-| Redis | Message broker, rate-limit counters | Trusted, no persistent data |
-| Celery worker | Ingestion, analyzers, scoring, persistence | Trusted code processing untrusted data |
-| External tools | Bandit, Gitleaks, Ruff, OSV-Scanner (subprocesses) | Pinned third-party binaries |
+| Valkey | Message broker, rate-limit counters, per-service ACLs | Trusted, no persistent data |
+| Celery worker | Ingestion, OSV, result validation, scoring, persistence and reaping | Trusted code processing untrusted data |
+| Celery analyzer | Bandit, Gitleaks, Ruff and Syft on the internal broker network | Untrusted output |
+| External tools | Pinned subprocesses with bounded resources | Third-party binaries |
 
 ## 3. Backend module layout
 
@@ -81,16 +84,17 @@ flowchart TD
     B --> C[Create scan_jobs row<br/>partial unique index blocks duplicates]
     C --> D[Worker: stream tarball<br/>host allowlist, byte cap]
     D --> E[Safe extract<br/>tarfile data filter, file and size caps]
-    E --> F[Inventory<br/>languages, skipped dirs, coverage]
-    F --> G[Run analyzers<br/>subprocess, arg list, timeout]
-    G --> H[Normalize -> redact -> fingerprint -> dedupe]
-    H --> I[Enrich<br/>OSV fixed versions]
+    E --> F[Publish analyze task]
+    F --> G[Analyzer: Bandit, Gitleaks, Ruff and Syft<br/>read-only workspace]
+    G --> H[Write job JSON and publish finalize task]
+    H --> I[Worker: validate size, schema and job ID<br/>redact, fingerprint, run OSV]
     I --> J{AI opt-in?}
     J -- yes --> K[AI suggestions<br/>redacted, schema-validated]
     J -- no --> L
     K --> L[Score]
     L --> M[Persist in one transaction]
-    M --> N[Delete workspace - always]
+    M --> N[Delete workspace and results]
+    G -. lost task .-> P[Reaper fails stale job and removes files]
 ```
 
 Each analyzer runs independently. A failing analyzer marks the scan `partial`

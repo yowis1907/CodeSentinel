@@ -148,6 +148,9 @@ Current user's scans, newest first. `limit` 1–100.
 (`truncated to N findings`); `dropped` counts findings rejected during
 normalization or cut by the cap. If `coverage.incomplete_analyzers` is
 non-empty the scan status is `partial` with `error_code: "analyzer_failed"`.
+The worker marks missing or invalid isolated analyzer results as failed.
+A stale job whose analyzer never reports back can become `failed` with
+`error_code: "worker_lost"`.
 A `skipped` analyzer (e.g. no Python files) does not make a scan partial, but
 it does mean that class of issue was not analyzed.
 

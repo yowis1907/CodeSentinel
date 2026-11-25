@@ -73,13 +73,17 @@ guaranteed cleanup. Threats T-ING-1 to T-ING-8.
 
 | Control | Detail |
 |---------|--------|
-| Process separation | Untrusted content handled only in the worker container |
-| Non-root | Worker runs as an unprivileged user |
-| Filesystem | Read-only root filesystem; writable workspace volume only |
-| Resources | CPU and memory limits; per-tool and per-job timeouts |
+| Process separation | Dedicated offline analyzer for Bandit, Ruff, Gitleaks and Syft |
+| Non-root | Analyzer uses the backend image's unprivileged user, drops all capabilities and sets no-new-privileges |
+| Filesystem | Read-only root and workspaces, writable result volume and /tmp tmpfs |
+| Resources | CPU, memory and PID limits, one task at a time, one task per child |
 | Subprocesses | Argument lists, `shell=False`, minimal environment variables |
-| Credentials | Only database and broker credentials; no LLM key unless AI enabled |
-| Future | Analyzer sandbox container with `network=none` (separate ADR) |
+| Credentials | Analyzer receives only its restricted broker credential and has no route to PostgreSQL or the internet |
+| Broker | Separate API, worker and analyzer ACL users. The analyzer can pop only its own queue and push only finalize. The trusted transport rebuilds the finalize message before acknowledgement tracking |
+| Results | Bounded UUID-named files, strict result schemas, repeat redaction and fresh fingerprints on the worker |
+
+See [ADR-0017](adr/0017-analyzer-sandbox.md) for the shared-container risk
+and the networked OSV scan.
 
 ## 7. Secret handling
 

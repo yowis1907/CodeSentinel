@@ -18,11 +18,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the migration exit code.
 - Grant CodeQL read access to Actions run metadata.
 - Update API and limitations documentation for Phase 7.
+- Pin the patched upstream nginx-unprivileged slim image and remove the
+  Alpine package overrides from the nginx build.
 
 ### Added
 
 - Offline Playwright and axe checks, dependency and image audit coverage,
   and a manual k6 baseline.
+- Isolate offline analyzers in a dedicated Compose service with restricted
+  Valkey access, validated result handoff and cleanup (ADR-0017).
 - Password change with revocation of all sessions, and separate per-user
   budgets for finding updates and downloads.
 - Owner-only finding status history in the API and finding detail sheet.
