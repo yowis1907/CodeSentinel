@@ -42,6 +42,7 @@ SessionFactory = Callable[[], AbstractContextManager[Session]]
 
 COVERAGE_VERSION = 4
 _INCOMPLETE = (AnalyzerStatus.FAILED, AnalyzerStatus.TIMEOUT)
+_INGEST_COMPLETE = 60
 
 
 class RetryScanError(Exception):
@@ -132,7 +133,7 @@ def _execute(
     analyzers: list[Analyzer] | None,
     ai_client: AiClient | None,
 ) -> None:
-    coverage = _ingest(db, job, workspace, github, settings)
+    coverage = _ingest(db, job, workspace, github, settings, report_progress=True)
     source = workspace / "src"
     inventory = build_inventory(source, max_file_bytes=settings.max_analyzed_file_bytes)
     _set_progress(db, job, 65)
@@ -148,13 +149,21 @@ def _execute(
 
 
 def _ingest(
-    db: Session, job: ScanJob, workspace: Path, github: GitHubClient, settings: Settings
+    db: Session,
+    job: ScanJob,
+    workspace: Path,
+    github: GitHubClient,
+    settings: Settings,
+    *,
+    report_progress: bool = False,
 ) -> dict[str, object]:
     repo = job.repository
     archive = workspace / "repository.tar.gz"
     source = workspace / "src"
 
     downloaded = github.download_tarball(repo.owner, repo.name, job.commit_sha, archive)
+    if report_progress:
+        _set_progress(db, job, 30)
 
     extraction = extract_tarball(
         archive,
@@ -163,6 +172,8 @@ def _ingest(
         max_total_bytes=settings.max_extracted_bytes,
     )
     archive.unlink(missing_ok=True)
+    if report_progress:
+        _set_progress(db, job, _INGEST_COMPLETE)
     return {"download_bytes": downloaded, "extraction": extraction.as_dict()}
 
 
@@ -213,6 +224,16 @@ def _persist(
     _finish(db, job, status=status, error_code="analyzer_failed" if incomplete else None)
 
 
+def _isolated_ingest_complete(job: ScanJob) -> bool:
+    # Older workers also reported 60%, but only the isolated ingest
+    # commits extraction metadata at that point.
+    return (
+        job.status == ScanStatus.RUNNING.value
+        and job.progress == _INGEST_COMPLETE
+        and "extraction" in job.coverage
+    )
+
+
 def ingest_isolated(
     session_factory: SessionFactory,
     job_id: UUID,
@@ -226,7 +247,7 @@ def ingest_isolated(
         job = scan_repo.get_internal(db, job_id, for_update=True)
         if job is None or job.status not in (ScanStatus.QUEUED.value, ScanStatus.RUNNING.value):
             return False
-        if job.progress == 60:
+        if _isolated_ingest_complete(job):
             return True  # Redeliver the publication if ingest committed before a broker error.
         try:
             shutil.rmtree(workspace, ignore_errors=True)
@@ -234,7 +255,7 @@ def ingest_isolated(
             job.status = ScanStatus.RUNNING.value
             job.started_at = utcnow()
             job.coverage = _ingest(db, job, workspace, github, settings)
-            _set_progress(db, job, 60)
+            _set_progress(db, job, _INGEST_COMPLETE)
             return True
         except (IngestionError, TransientIngestionError) as exc:
             shutil.rmtree(workspace, ignore_errors=True)
@@ -256,7 +277,7 @@ def finalize_isolated(
     workspace = settings.workspace_root / str(job_id)
     with session_factory() as db:
         job = scan_repo.get_internal(db, job_id, for_update=True)
-        if job is None or job.status != ScanStatus.RUNNING.value or job.progress != 60:
+        if job is None or not _isolated_ingest_complete(job):
             return
         try:
             source = workspace / "src"
@@ -373,6 +394,7 @@ def _reap_workspaces(db: Session, settings: Settings) -> None:
                 ScanStatus.COMPLETED.value,
                 ScanStatus.PARTIAL.value,
                 ScanStatus.FAILED.value,
+                ScanStatus.CANCELLED.value,
             }:
                 if root == settings.workspace_root:
                     shutil.rmtree(entry, ignore_errors=True)

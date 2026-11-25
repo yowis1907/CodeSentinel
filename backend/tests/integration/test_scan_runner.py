@@ -317,6 +317,23 @@ def test_isolated_failure_cleans_workspace(
     assert not artifact.exists()
 
 
+def test_isolated_worker_reingests_legacy_progress(
+    db_session: Session, job: ScanJob, fake_github: FakeGitHub, settings: Settings
+) -> None:
+    job.status = ScanStatus.RUNNING.value
+    job.progress = 60
+    db_session.commit()
+
+    scan_runner.finalize_isolated(factory(db_session), job.id, settings, None)
+    assert job.status == ScanStatus.RUNNING.value
+    with GitHubClient(settings, transport=fake_github.transport()) as github:
+        assert scan_runner.ingest_isolated(
+            factory(db_session), job.id, github, settings, final_attempt=True
+        )
+    assert "extraction" in job.coverage
+    assert fake_github.requests
+
+
 class ArtifactAnalyzer(Analyzer):
     """Emits a dependency inventory and an SBOM, like OSV-Scanner and Syft."""
 
