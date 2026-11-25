@@ -122,7 +122,10 @@ test("scans, reviews, exports and enforces ownership without leaking the fixture
   }
   expect(checked.length).toBeGreaterThan(0);
   expect((await Promise.all(checked)).some(Boolean), "fixture token in an API response").toBe(false);
-  expect(docker(["logs", "--no-color", "api", "worker"]).includes(fixtureToken), "fixture token in service logs").toBe(false);
+  expect(docker(["logs", "--no-color", "api", "worker", "analyzer"]).includes(fixtureToken), "fixture token in service logs").toBe(false);
+  const scanId = new URL(scanUrl).pathname.split("/").at(-1);
+  docker(["exec", "-T", "worker", "sh", "-c",
+    'test ! -e "/workspaces/$1" && test ! -e "/results/$1.json"', "check-cleanup", scanId]);
 });
 
 test("redirects an expired server session to sign-in", async ({ page }) => {

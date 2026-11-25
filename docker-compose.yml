@@ -7,7 +7,8 @@ x-backend: &backend
   environment: &backend-env
     CS_ENVIRONMENT: ${CS_ENVIRONMENT:-development}
     CS_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-codesentinel}
-    CS_REDIS_URL: redis://valkey:6379/0
+    CS_REDIS_URL: redis://api:${CS_VALKEY_API_PASSWORD:-csDevApi}@valkey:6379/0
+    CS_ANALYZER_MODE: ${CS_ANALYZER_MODE:-isolated}
     CS_COOKIE_SECURE: ${CS_COOKIE_SECURE:-false}
     CS_LOG_LEVEL: ${CS_LOG_LEVEL:-INFO}
     CS_GITHUB_TOKEN: ${CS_GITHUB_TOKEN:-}
@@ -63,7 +64,15 @@ services:
   valkey:
     # Redis-compatible broker and rate-limit store (ADR-0010). Not published.
     image: valkey/valkey:8-alpine@sha256:9971099af41c36e887aabdfe22b80c0fe45df949163dfc9cb434febc57cfc3fc
-    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    entrypoint: ["/bin/sh", "/opt/valkey-start.sh"]
+    environment:
+      CS_ENVIRONMENT: ${CS_ENVIRONMENT:-development}
+      CS_VALKEY_API_PASSWORD: ${CS_VALKEY_API_PASSWORD:-csDevApi}
+      CS_VALKEY_WORKER_PASSWORD: ${CS_VALKEY_WORKER_PASSWORD:-csDevWorker}
+      CS_VALKEY_ANALYZER_PASSWORD: ${CS_VALKEY_ANALYZER_PASSWORD:-csDevAnalyzer}
+    volumes:
+      - ./deploy/valkey-start.sh:/opt/valkey-start.sh:ro
+    networks: [default, analyzer]
     user: "999:1000"
     read_only: true
     tmpfs:
@@ -73,7 +82,7 @@ services:
     cap_drop: [ALL]
     deploy: *small-backend-limits
     healthcheck:
-      test: ["CMD", "valkey-cli", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$CS_VALKEY_API_PASSWORD\" valkey-cli --user api ping | grep -qx PONG"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -114,8 +123,13 @@ services:
     <<: *backend
     # Processes untrusted repository content: no published ports, bounded resources.
     command: ["celery", "-A", "app.workers.celery_app", "worker", "--loglevel", "INFO", "--concurrency", "2"]
+    environment:
+      <<: *backend-env
+      CS_REDIS_URL: redis://worker:${CS_VALKEY_WORKER_PASSWORD:-csDevWorker}@valkey:6379/0
+      CS_RESULTS_ROOT: /results
     volumes:
       - workspaces:/workspaces
+      - results:/results
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -134,11 +148,46 @@ services:
   beat:
     <<: *backend
     command: ["celery", "-A", "app.workers.celery_app", "beat", "--loglevel", "INFO", "--schedule", "/tmp/celerybeat-schedule"]
+    environment:
+      <<: *backend-env
+      CS_REDIS_URL: redis://worker:${CS_VALKEY_WORKER_PASSWORD:-csDevWorker}@valkey:6379/0
     depends_on:
       valkey:
         condition: service_healthy
     healthcheck:
       disable: true
+    restart: unless-stopped
+
+  analyzer:
+    <<: *backend
+    entrypoint: ["celery", "-A", "app.workers.analyzer_app", "worker"]
+    command:
+      - --loglevel=INFO
+      - --concurrency=1
+      - --max-tasks-per-child=1
+      - --without-mingle
+      - --without-gossip
+      - --without-heartbeat
+    environment:
+      CS_ENVIRONMENT: ${CS_ENVIRONMENT:-development}
+      CS_REDIS_URL: redis://analyzer:${CS_VALKEY_ANALYZER_PASSWORD:-csDevAnalyzer}@valkey:6379/0
+      CS_WORKSPACE_ROOT: /workspaces
+      CS_RESULTS_ROOT: /results
+    networks: [analyzer]
+    volumes:
+      - workspaces:/workspaces:ro
+      - results:/results
+    depends_on:
+      valkey:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+          pids: 128
     restart: unless-stopped
 
   web:
@@ -170,3 +219,8 @@ services:
 volumes:
   pgdata:
   workspaces:
+  results:
+
+networks:
+  analyzer:
+    internal: true

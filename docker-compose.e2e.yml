@@ -2,6 +2,7 @@ name: codesentinel-e2e
 
 x-fixture-env: &fixture-env
   CS_ENVIRONMENT: test
+  CS_ANALYZER_MODE: isolated
   CS_GITHUB_TOKEN: ""
   CS_ANTHROPIC_API_KEY: ""
   PYTHONPATH: /app

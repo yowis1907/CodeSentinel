@@ -49,9 +49,9 @@ ENV PATH="/opt/venv/bin:${PATH}" \
 RUN python -m pip uninstall --yes pip && rm -r /usr/local/lib/python3.13/ensurepip
 RUN groupadd --system --gid 10001 app \
  && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app \
- && mkdir /workspaces \
- && chown app:app /workspaces \
- && chmod 0700 /workspaces
+ && mkdir /workspaces /results \
+ && chown app:app /workspaces /results \
+ && chmod 0700 /workspaces /results
 COPY --from=build /opt/venv /opt/venv
 COPY --from=gitleaks /usr/local/bin/gitleaks /usr/local/bin/gitleaks
 COPY --from=depscanners /usr/local/bin/osv-scanner /usr/local/bin/syft /usr/local/bin/
