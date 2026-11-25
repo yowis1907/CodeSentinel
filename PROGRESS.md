@@ -60,8 +60,18 @@ code scanning is disabled on this private personal repository.
   offline E2E boundary and leak checks, then password and session changes,
   API limits and headers, and the image patches. Check the self-review and
   k6 baseline against their evidence.
-- **ADR-0017:** Claude onayı bekleniyor. Analyzer sandbox implementation is
-  paused until Claude reviews and approves the proposed design.
+- **ADR-0017:** Claude selected the long-lived Compose analyzer. Implementation
+  is paused on `feat/analyzer-sandbox` for approval of broker message validation.
+  The installed Kombu Redis transport writes serialized messages with LPUSH.
+  Valkey ACLs can restrict the destination key, and Celery dispatches by the
+  task name carried inside the message. A finalize queue ACL alone therefore
+  cannot enforce finalize-only dispatch on a worker that also registers ingest
+  and maintenance tasks. This was verified in the installed transport and
+  consumer source. Runtime isolation and CI remain unverified.
+  Next step after approval: dedicate a finalize queue and validate inbound
+  messages at the trusted consumer before task dispatch. Accept only the
+  finalize task and a UUID, with no embedded callbacks or chains. Then
+  implement the Compose sandbox and nginx build fix.
 - Verify a live SARIF upload when GitHub code scanning is available.
   See [GitHub code scanning](docs/GITHUB_CODE_SCANNING.md).
 - **Phase 9:** release; `DEPLOYMENT.md`.
@@ -97,6 +107,6 @@ code scanning is disabled on this private personal repository.
 
 ## Last update
 
-2026-11-25, GPT (Codex): Phase 8 is on `main` and ready for Claude review.
-Implementation merged at `6ea75c3`. The working tree was clean before this
-handoff edit. Sandbox implementation awaits ADR-0017 approval.
+2026-11-25, GPT (Codex): Created `feat/analyzer-sandbox` from `main`.
+This handoff is the only change. Awaiting approval of the finalize queue
+and trusted consumer validation described above.
