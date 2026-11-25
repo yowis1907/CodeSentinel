@@ -113,7 +113,7 @@ flowchart LR
 | T-WEB-8 | I | Account enumeration via registration/login responses | Uniform responses and timing where practical | Medium |
 | T-WEB-9 | R | User denies changing an issue status | Append-only `finding_status_history` and `audit_events` | Low |
 | T-WEB-10 | S | Open redirect after login via a crafted `next` parameter | Only same-site relative paths accepted; tested | Low |
-| T-WEB-11 | S/D | Client forges `X-Forwarded-For` to dodge per-IP rate limits | nginx overwrites the header with the peer address; API port bound to localhost | Low |
+| T-WEB-11 | S/D | Client forges `X-Forwarded-For` to dodge per-IP rate limits | nginx overwrites the header with the peer address. It applies a forwarded address only from `CS_TRUSTED_PROXY_CIDRS` and rejects `0.0.0.0/0`. The API port is localhost-only in development and unpublished in production | Low |
 
 ### Secrets handling (TA1, TA2, TA4)
 

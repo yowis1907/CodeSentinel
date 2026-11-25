@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app import __version__
 from app.api.deps import DbDep
 
 logger = logging.getLogger(__name__)
@@ -12,8 +13,8 @@ router = APIRouter(prefix="/health", tags=["health"])
 
 @router.get("")
 def liveness() -> dict[str, str]:
-    """Process is up. Does not touch dependencies."""
-    return {"status": "ok"}
+    """Process is up. Does not touch dependencies. Reports the release version."""
+    return {"status": "ok", "version": __version__}
 
 
 @router.get("/ready")

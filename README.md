@@ -1,7 +1,8 @@
 # CodeSentinel
 
-> **Status: early development (Phase 7 — finding management and SARIF).**
-> What runs today: account/session authentication with rate limiting, and
+> **Status: v1.0.0, first release.** Production setup:
+> [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+> What it does: account/session authentication with rate limiting, and
 > asynchronous scans of public GitHub repositories with Bandit, Gitleaks, Ruff,
 > OSV-Scanner and Syft: normalized, redacted, deduplicated findings, a
 > dependency inventory with known vulnerabilities, licenses and scope, a
@@ -31,7 +32,7 @@ independently audited.
 | License inventory | deps.dev via OSV-Scanner | 4 ✓ |
 | Risk score | Documented model (ADR-0013) | 5 ✓ |
 | AI explanations (opt-in) | Claude API, structured output | 5 ✓ |
-| Reports | JSON, SARIF | 6–7 |
+| Reports | JSON, SARIF | 6–7 ✓ |
 
 Verified scanner findings and AI-generated suggestions are always labeled
 separately. A clean scan does not prove that a repository is secure.
@@ -103,18 +104,18 @@ See [docs/TESTING_STRATEGY.md](docs/TESTING_STRATEGY.md) and
 
 ## Roadmap
 
-| Phase | Focus |
-|-------|-------|
-| 0 | Engineering foundation: requirements, architecture, threat model, ADRs |
-| 1 | Backend foundation: FastAPI, PostgreSQL, Alembic, Docker, tests |
-| 2 | Safe repository ingestion and background jobs |
-| 3 | Core security analysis and normalized findings |
-| 4 | Dependencies, OSV, SBOM, licenses |
-| 5 | Risk scoring and opt-in AI review |
-| 6 | Frontend dashboard |
-| 7 | Finding management, SARIF, GitHub Actions |
-| 8 | Hardening and end-to-end testing |
-| 9 | Release |
+| Phase | Focus | Status |
+|-------|-------|--------|
+| 0 | Engineering foundation: requirements, architecture, threat model, ADRs | Done |
+| 1 | Backend foundation: FastAPI, PostgreSQL, Alembic, Docker, tests | Done |
+| 2 | Safe repository ingestion and background jobs | Done |
+| 3 | Core security analysis and normalized findings | Done |
+| 4 | Dependencies, OSV, SBOM, licenses | Done |
+| 5 | Risk scoring and opt-in AI review | Done |
+| 6 | Frontend dashboard | Done |
+| 7 | Finding management, SARIF, GitHub Actions | Done |
+| 8 | Hardening and end-to-end testing | Done |
+| 9 | Release | Done |
 
 ## License
 

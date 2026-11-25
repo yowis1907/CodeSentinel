@@ -2,17 +2,23 @@
 
 ## Project status
 
-CodeSentinel is a personal software engineering project in active development.
-It has **not** been independently audited. Do not rely on it as your only
-security control.
+CodeSentinel is a personal software engineering project. Version 1.0.0 is
+the first release. It has **not** been independently audited; the
+[internal self-review](docs/SECURITY_AUDIT.md) is not an independent audit.
+Do not rely on it as your only security control.
 
 ## Supported versions
 
-Until the first release, only the latest commit on `main` receives fixes.
+Only the latest release receives security fixes. Fixes ship as a new patch
+or minor release; older releases are not patched.
 
 | Version | Supported |
 |---------|-----------|
-| `main` (pre-release) | Yes |
+| 1.0.x | Yes |
+| < 1.0 (pre-release `main`) | No |
+
+Release images are signed with cosign. See
+[verify a release](docs/RELEASE_CHECKLIST.md#verify-a-release).
 
 ## Reporting a vulnerability
 
@@ -40,7 +46,8 @@ This is a volunteer project; timelines are goals, not guarantees.
 
 ## Scope
 
-In scope: this repository's code, Docker configuration and CI workflows.
+In scope: this repository's code, Docker configuration, CI and release
+workflows, and the published release images.
 
 Out of scope: vulnerabilities in third-party scanners (report them upstream),
 findings CodeSentinel reports about *other* repositories, and denial of
@@ -48,5 +55,6 @@ service through traffic volume.
 
 ## Security design
 
-See [docs/SECURITY_ARCHITECTURE.md](docs/SECURITY_ARCHITECTURE.md) and
-[docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
+See [docs/SECURITY_ARCHITECTURE.md](docs/SECURITY_ARCHITECTURE.md),
+[docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) and
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).

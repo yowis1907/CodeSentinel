@@ -27,6 +27,20 @@ fix is implemented and tested.
   account exists. Avoiding this needs email verification (T-WEB-8, accepted
   for now).
 - No password reset or email verification.
+- Registration is open to anyone who can reach the UI. There is no admin role
+  or account approval. Restrict access at the TLS proxy for private use
+  ([Deployment](DEPLOYMENT.md#first-start)).
+- Behind a TLS proxy, per-IP limits need `CS_TRUSTED_PROXY_CIDRS`. Without
+  it, all clients share the proxy's address.
+
+## Deployment (Phase 9)
+
+- One host only: no high availability, and Valkey state (queues, rate-limit
+  counters) is lost on restart.
+- Downgrade migrations are not tested. Rollback means restoring a backup.
+- Release signing uses cosign keyless signing. The signature, the image digest
+  and the workflow identity, which includes the repository name, are recorded
+  in the public Sigstore transparency log.
 
 ## Scanning (Phase 2)
 
