@@ -49,6 +49,10 @@ credentials were absent. All four Playwright tests passed including secret
 leakage and cleanup. Phase 8 k6 recorded 0/359 endpoint errors and 10 of 15
 database connections.
 
+ADR-0017 [CI](https://github.com/yowis1907/CodeSentinel/actions/runs/45595212395)
+and [E2E](https://github.com/yowis1907/CodeSentinel/actions/runs/45595212882)
+passed at feature tip `9a813ec`, including Compose smoke and Trivy.
+
 Phase 8 [CI](https://github.com/yowis1907/CodeSentinel/actions/runs/45502345470)
 and [E2E](https://github.com/yowis1907/CodeSentinel/actions/runs/45502345436)
 passed on `main` at `6ea75c3`, including the runtime and image checks. The separate
@@ -61,9 +65,8 @@ still failed at upload because this private repo has code scanning disabled.
   offline E2E boundary and leak checks, then password and session changes,
   API limits and headers, and the image patches. Check the self-review and
   k6 baseline against their evidence.
-- **ADR-0017 merge:** wait for CI and E2E on
-  [PR #2](https://github.com/yowis1907/CodeSentinel/pull/2), then merge
-  `feat/analyzer-sandbox` into `main` with `--no-ff` and push.
+- **Claude review of ADR-0017:** inspect merge commit `a07c275`, especially the
+  finalize transport guard, Valkey permissions and lost-task cleanup.
 - Verify a live SARIF upload when GitHub code scanning is available.
   See [GitHub code scanning](docs/GITHUB_CODE_SCANNING.md).
 - **Phase 9:** release; `DEPLOYMENT.md`.
@@ -100,8 +103,7 @@ still failed at upload because this private repo has code scanning disabled.
 
 ## Last update
 
-2026-11-25, GPT (Codex): `feat/analyzer-sandbox` implements the approved
-sandbox and pins nginx-unprivileged slim 1.30.8 without an apk step.
-At `b2ea627`, GitHub E2E, backend, frontend and Compose smoke passed.
-The image job flagged Debian libzstd1. The backend image applies DSA-6657-1
-and awaits the next CI scan.
+2026-11-25, GPT (Codex): Merged `feat/analyzer-sandbox` into `main`
+with `--no-ff` at `a07c275`. The frontend uses the upstream
+nginx-unprivileged slim 1.30.8 digest with no apk step. The backend image
+applies Debian DSA-6657-1. Both built images passed Trivy.
