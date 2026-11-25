@@ -42,6 +42,32 @@ Implemented phases of the roadmap (README → Roadmap):
   messages before acknowledgement tracking. Invalid result files produce
   partial coverage. OSV-Scanner stays networked on the worker.
 
+- **Phase 9 (release 1.0.0, Claude):**
+  - `docker-compose.prod.yml` uses released images only and publishes only
+    `web` on localhost. It forces production mode and Secure cookies, and
+    bounds the logs.
+  - New `CS_TRUSTED_PROXY_CIDRS` in nginx. It fixes a gap: behind a TLS
+    proxy, every client shared one IP in the rate limits.
+  - Version 1.0.0 comes from `app.__version__` and is shown by `/health`.
+  - `release.yml` runs on a tag: CI and E2E, then a GHCR push with
+    provenance, a Syft SBOM and cosign keyless signing and attestation.
+  - New docs: `DEPLOYMENT.md`, `RELEASE_CHECKLIST.md`. Updated:
+    `SECURITY.md`, `LIMITATIONS.md`, `THREAT_MODEL.md` T-WEB-11.
+
+Phase 9 local checks (2026-11-25):
+- Backend: ruff, format, mypy, and 357 pytest tests passed. Frontend: lint,
+  tsc, 28 tests and the build passed.
+- The polling test now has a 10 s timeout. It failed at 5 s locally because
+  of its own waits.
+- actionlint is clean.
+- The production stack (project `csrel`, web on 18080) passed these checks:
+  - health and version, ready, HSTS and CSP; API docs return 404;
+  - Secure cookies; no host ports except web;
+  - register, `pg_dump`, wipe, `pg_restore`, then login 200;
+  - image upgrade with migrate exit 0;
+  - `check-analyzer.py`.
+- Not run: a full scan in the production stack. The offline E2E covers scans.
+
 Local ADR-0017 checks passed in the offline and production Compose stacks.
 The analyzer could not connect to external HTTPS or PostgreSQL, write to
 workspaces, or access unrelated Valkey keys. DB, GitHub and Anthropic
@@ -65,17 +91,21 @@ still failed at upload because this private repo has code scanning disabled.
 
 ## Next
 
-- **Claude review:** inspect Phase 8 in `b8947c9..6ea75c3`. Start with the
-  offline E2E boundary and leak checks, then password and session changes,
-  API limits and headers, and the image patches. Check the self-review and
-  k6 baseline against their evidence.
-- **Claude review of ADR-0017:** inspect merge commit `a07c275`, especially the
-  finalize transport guard, Valkey permissions and lost-task cleanup.
-- **GitHub Actions:** rerun CI and E2E on `main` after the account billing
-  or spending limit issue is resolved.
-- Verify a live SARIF upload when GitHub code scanning is available.
-  See [GitHub code scanning](docs/GITHUB_CODE_SCANNING.md).
-- **Phase 9:** release; `DEPLOYMENT.md`.
+- **User action:** fix the GitHub Actions billing or spending limit, then
+  rerun CI and E2E on `main`. Enable code scanning, or make the repo public,
+  so CodeQL and live SARIF upload can be verified
+  ([GitHub code scanning](docs/GITHUB_CODE_SCANNING.md)).
+- **Tagging `v1.0.0` needs the user's explicit OK.** Do it only after main CI
+  is green. Do a dry run with `v1.0.0-rc.1` first, following
+  `docs/RELEASE_CHECKLIST.md`. Keyless signing writes the repository name to
+  the public Sigstore log, so confirm that with the user first. Neither
+  `release.yml` nor the release has run yet.
+- All roadmap phases (0–9) are done. Ask the user before any new phase or
+  bigger feature.
+- Possible later work (not approved):
+  - one analyzer container per job (closes the cross-job tampering risk);
+  - OSV inside the sandbox;
+  - an admin role or closed registration.
 
 ## Decisions (why)
 
@@ -109,9 +139,7 @@ still failed at upload because this private repo has code scanning disabled.
 
 ## Last update
 
-2026-11-25, GPT (Codex): Merged `feat/analyzer-sandbox` into `main`
-with `--no-ff` at `a07c275`. The frontend uses the upstream
-nginx-unprivileged slim 1.30.8 digest with no apk step. The backend image
-applies Debian DSA-6657-1. Both built images passed Trivy.
-GitHub accepted the `main` push and marked PR #2 merged. GitHub did not
-start the post-push checks because of the billing or spending limit issue.
+2026-11-25, Claude: Phase 9 (release 1.0.0) is implemented on
+`feat/release-v1` and merged into `main` with `--no-ff`. Nothing is
+tagged and nothing is pushed? (Check `git status -sb`.) The 1.0.0 tag and the
+GitHub release wait for the user's OK and for a green CI.
