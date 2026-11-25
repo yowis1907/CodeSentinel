@@ -1,31 +1,24 @@
+import { AlertCircle, AlertTriangle, ArrowDown, Info, OctagonAlert } from "lucide-react";
 import type { Severity } from "../api/types";
 import { SEVERITY_LABEL } from "../lib/text";
 
-const STYLE: Record<Severity, string> = {
-  critical: "text-sev-critical border-sev-critical",
-  high: "text-sev-high border-sev-high",
-  medium: "text-sev-medium border-sev-medium",
-  low: "text-sev-low border-sev-low",
-  info: "text-sev-info border-sev-info",
-};
-
-// Shape and text, not colour alone, carry the severity (WCAG 1.4.1).
-const MARK: Record<Severity, string> = {
-  critical: "■■■■",
-  high: "■■■□",
-  medium: "■■□□",
-  low: "■□□□",
-  info: "□□□□",
-};
+const marks = {
+  critical: [OctagonAlert, "text-sev-critical"],
+  high: [AlertTriangle, "text-sev-high"],
+  medium: [AlertCircle, "text-sev-medium"],
+  low: [ArrowDown, "text-sev-low"],
+  info: [Info, "text-sev-info"],
+} as const;
 
 export function SeverityBadge({ severity }: { severity: Severity }) {
+  const [Icon, color] = marks[severity];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-sm border px-1.5 py-0.5 text-xs font-medium ${STYLE[severity]}`}
+      className={
+        "inline-flex items-center gap-1.5 rounded-md bg-sheet px-2 py-1 text-xs font-semibold " + color
+      }
     >
-      <span aria-hidden="true" className="text-[0.55rem] tracking-[0.15em]">
-        {MARK[severity]}
-      </span>
+      <Icon size={14} aria-hidden="true" />
       {SEVERITY_LABEL[severity]}
     </span>
   );

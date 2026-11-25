@@ -41,7 +41,7 @@ export function Tabs({
 
   return (
     <div>
-      <div role="tablist" aria-label="Scan results" onKeyDown={onKeyDown} className="flex gap-6 border-b border-rule">
+      <div role="tablist" aria-label="Scan results" onKeyDown={onKeyDown} className="flex flex-wrap gap-2 rounded-xl border border-rule bg-panel p-2">
         {tabs.map((tab) => {
           const selected = tab.id === active;
           return (
@@ -57,8 +57,8 @@ export function Tabs({
               aria-controls={`${base}-panel`}
               tabIndex={selected ? 0 : -1}
               onClick={() => onChange(tab.id)}
-              className={`-mb-px border-b-2 py-2 text-sm ${
-                selected ? "border-accent font-semibold text-ink" : "border-transparent text-muted hover:text-ink"
+              className={`rounded-lg border px-3 py-2 text-sm ${
+                selected ? "border-rule bg-accent-soft font-semibold text-ink" : "border-transparent text-muted hover:text-ink"
               }`}
             >
               {tab.label}

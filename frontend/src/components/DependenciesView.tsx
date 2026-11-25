@@ -1,7 +1,8 @@
 import { useId, useState } from "react";
 
 import { useDependencies } from "../api/hooks";
-import type { Dependency } from "../api/types";
+import { Retry, Skeleton } from "./ConsoleUI";
+import type { Dependency, Coverage } from "../api/types";
 import { useDebounced } from "./FindingsView";
 import { Pagination } from "./Pagination";
 import { SeverityBadge } from "./SeverityBadge";
@@ -18,7 +19,13 @@ function relationship(dep: Dependency): string {
   return "Unknown";
 }
 
-export function DependenciesView({ scanId }: { scanId: string }) {
+export function DependenciesView({
+  scanId,
+  summary,
+}: {
+  scanId: string;
+  summary?: Coverage["dependencies"];
+}) {
   const [vulnerableOnly, setVulnerableOnly] = useState(false);
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
@@ -27,10 +34,29 @@ export function DependenciesView({ scanId }: { scanId: string }) {
   const deps = useDependencies(scanId, { vulnerable: vulnerableOnly || undefined, q, offset }, true);
 
   return (
-    <div>
+    <div className="card">
+      <div className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {[
+          ["Total packages", summary?.total ?? "—"],
+          ["Vulnerable", summary?.vulnerable ?? "—"],
+          ["Unpinned on this page", deps.data?.items.filter((item) => !item.is_pinned).length ?? "—"],
+        ].map(([label, value]) => (
+          <div key={label} className="rounded-lg bg-sheet p-3">
+            <p className="text-xs text-muted">{label}</p>
+            <b className="text-xl">{value}</b>
+          </div>
+        ))}
+      </div>
+      {deps.data?.items.some((item) => !item.is_pinned) && (
+        <p className="mb-4 rounded-lg bg-accent-soft p-3 text-sm">
+          Unpinned dependencies may resolve to a different version.
+        </p>
+      )}
       <div className="flex flex-wrap items-end gap-6">
         <div className="min-w-48 flex-1">
-          <label htmlFor={ids.search} className="block text-sm font-medium">Search packages</label>
+          <label htmlFor={ids.search} className="block text-sm font-medium">
+            Search packages
+          </label>
           <input
             id={ids.search}
             type="search"
@@ -54,12 +80,15 @@ export function DependenciesView({ scanId }: { scanId: string }) {
             }}
             className="size-4"
           />
-          <label htmlFor={ids.vulnerable} className="text-sm">Only packages with known vulnerabilities</label>
+          <label htmlFor={ids.vulnerable} className="text-sm">
+            Only packages with known vulnerabilities
+          </label>
         </div>
       </div>
 
       <div className="mt-6" aria-live="polite">
-        {deps.isError && <p role="alert" className="text-fail">Dependencies could not be loaded.</p>}
+        {deps.isPending && <Skeleton label="Loading dependencies" />}
+        {deps.isError && <Retry retry={() => void deps.refetch()}>Dependencies could not be loaded.</Retry>}
         {deps.data && deps.data.total === 0 && (
           <p className="text-muted">
             No dependencies match. Dependencies are read from requirement and lock files; repositories
@@ -73,10 +102,18 @@ export function DependenciesView({ scanId }: { scanId: string }) {
                 <caption className="sr-only">Dependencies, most advisories first</caption>
                 <thead className="border-b border-ink text-muted">
                   <tr>
-                    <th scope="col" className="py-2 pr-4 font-medium">Package</th>
-                    <th scope="col" className="py-2 pr-4 font-medium">Used for</th>
-                    <th scope="col" className="py-2 pr-4 font-medium">License</th>
-                    <th scope="col" className="py-2 font-medium">Known vulnerabilities</th>
+                    <th scope="col" className="py-2 pr-4 font-medium">
+                      Package
+                    </th>
+                    <th scope="col" className="py-2 pr-4 font-medium">
+                      Used for
+                    </th>
+                    <th scope="col" className="py-2 pr-4 font-medium">
+                      License
+                    </th>
+                    <th scope="col" className="py-2 font-medium">
+                      Known vulnerabilities
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -85,7 +122,11 @@ export function DependenciesView({ scanId }: { scanId: string }) {
                       <td className="py-3 pr-4">
                         <span className="font-medium">{d.name}</span>{" "}
                         <span className="font-mono text-xs">{d.version ?? "unknown version"}</span>
-                        {!d.is_pinned && <p className="text-xs text-warn">Not pinned; actual version may differ</p>}
+                        {!d.is_pinned && (
+                          <span className="ml-1 rounded border border-rule px-1 text-xs text-warn">
+                            Unpinned
+                          </span>
+                        )}
                         <p className="text-xs text-muted">{d.manifest_path}</p>
                       </td>
                       <td className="py-3 pr-4">
@@ -93,7 +134,11 @@ export function DependenciesView({ scanId }: { scanId: string }) {
                         <p className="text-xs text-muted">{relationship(d)}</p>
                       </td>
                       <td className="py-3 pr-4">
-                        {d.licenses.length ? d.licenses.join(", ") : <span className="text-muted">Not reported</span>}
+                        {d.licenses.length ? (
+                          d.licenses.join(", ")
+                        ) : (
+                          <span className="text-muted">Not reported</span>
+                        )}
                       </td>
                       <td className="py-3">
                         {d.vulnerabilities.length === 0 ? (
@@ -117,8 +162,8 @@ export function DependenciesView({ scanId }: { scanId: string }) {
                             </ul>
                             {d.recommended_version && (
                               <p className="mt-2 text-xs">
-                                Upgrading to <span className="font-mono">{d.recommended_version}</span> clears all
-                                advisories with a recorded fix.
+                                Upgrading to <span className="font-mono">{d.recommended_version}</span>{" "}
+                                clears all advisories with a recorded fix.
                               </p>
                             )}
                           </>
@@ -129,7 +174,12 @@ export function DependenciesView({ scanId }: { scanId: string }) {
                 </tbody>
               </table>
             </div>
-            <Pagination total={deps.data.total} limit={deps.data.limit} offset={offset} onChange={setOffset} />
+            <Pagination
+              total={deps.data.total}
+              limit={deps.data.limit}
+              offset={offset}
+              onChange={setOffset}
+            />
           </>
         )}
       </div>
