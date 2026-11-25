@@ -140,6 +140,7 @@ still failed at upload because this private repo has code scanning disabled.
 ## Last update
 
 2026-11-25, Claude: Phase 9 (release 1.0.0) is implemented on
-`feat/release-v1` and merged into `main` with `--no-ff`. Nothing is
-tagged and nothing is pushed? (Check `git status -sb`.) The 1.0.0 tag and the
+`feat/release-v1` and merged into `main` with `--no-ff` (merge `3a1e96e`).
+Local `main` is ahead of `origin/main`; it is not pushed yet, pending the
+user's OK. No uncommitted changes. Nothing is tagged. The 1.0.0 tag and the
 GitHub release wait for the user's OK and for a green CI.
