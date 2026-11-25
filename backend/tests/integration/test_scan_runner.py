@@ -5,6 +5,7 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import replace
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 from sqlalchemy import select
@@ -12,7 +13,15 @@ from sqlalchemy.orm import Session
 
 from app.ai.client import AiResponse
 from app.analyzers.base import Analyzer, AnalyzerContext, AnalyzerOutputError
-from app.analyzers.models import Category, Confidence, NormalizedFinding, Severity
+from app.analyzers.isolated import result_path
+from app.analyzers.models import (
+    AnalyzerResult,
+    AnalyzerStatus,
+    Category,
+    Confidence,
+    NormalizedFinding,
+    Severity,
+)
 from app.core.config import Settings
 from app.db.base import utcnow
 from app.ingestion.github import GitHubClient, RepoMetadata
@@ -265,6 +274,64 @@ def test_reaper_leaves_healthy_jobs_alone(
     assert scan_runner.fail_stale_scans(db_session, settings) == 0
     db_session.refresh(job)
     assert job.status == ScanStatus.QUEUED.value
+
+
+@pytest.mark.parametrize("lost", [False, True])
+def test_isolated_failure_cleans_workspace(
+    db_session: Session,
+    job: ScanJob,
+    fake_github: FakeGitHub,
+    settings: Settings,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    lost: bool,
+) -> None:
+    settings = settings.model_copy(
+        update={"analyzer_mode": "isolated", "results_root": tmp_path / "results"}
+    )
+    settings.results_root.mkdir()
+    with GitHubClient(settings, transport=fake_github.transport()) as github:
+        assert scan_runner.ingest_isolated(
+            factory(db_session), job.id, github, settings, final_attempt=True
+        )
+
+    workspace = settings.workspace_root / str(job.id)
+    artifact = result_path(settings, job.id)
+    assert workspace.is_dir()
+    artifact.write_text("{", encoding="utf-8")
+
+    if lost:
+        job.started_at = utcnow() - timedelta(seconds=settings.scan_time_limit_s + 120)
+        db_session.commit()
+        assert scan_runner.fail_stale_scans(db_session, settings) == 1
+        assert job.status == ScanStatus.FAILED.value
+    else:
+        monkeypatch.setattr(
+            scan_runner.OsvScannerAnalyzer,
+            "run",
+            lambda _self, _ctx: AnalyzerResult("osv-scanner", AnalyzerStatus.OK),
+        )
+        scan_runner.finalize_isolated(factory(db_session), job.id, settings, None)
+        assert job.status == ScanStatus.PARTIAL.value
+    assert not workspace.exists()
+    assert not artifact.exists()
+
+
+def test_isolated_worker_reingests_legacy_progress(
+    db_session: Session, job: ScanJob, fake_github: FakeGitHub, settings: Settings
+) -> None:
+    job.status = ScanStatus.RUNNING.value
+    job.progress = 60
+    db_session.commit()
+
+    scan_runner.finalize_isolated(factory(db_session), job.id, settings, None)
+    assert job.status == ScanStatus.RUNNING.value
+    with GitHubClient(settings, transport=fake_github.transport()) as github:
+        assert scan_runner.ingest_isolated(
+            factory(db_session), job.id, github, settings, final_attempt=True
+        )
+    assert "extraction" in job.coverage
+    assert fake_github.requests
 
 
 class ArtifactAnalyzer(Analyzer):

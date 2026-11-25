@@ -58,6 +58,10 @@ fix is implemented and tested.
   Editing a flagged line gives it a new identity, so a previous status such as
   *false positive* does not carry over.
 - Files larger than 1 MB are not scanned for secrets.
+- The analyzer container and its volumes serve multiple scans. A compromised
+  analyzer can read concurrent workspaces or interfere with analyzer results.
+  OSV-Scanner remains in the worker with network access. Native
+  `CS_ANALYZER_MODE=local` is for development and tests.
 
 ## Dependencies, SBOM and licenses (Phase 4)
 

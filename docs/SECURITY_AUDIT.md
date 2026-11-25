@@ -35,7 +35,7 @@ scanning upload is unverified on this private repository.
 | T-ING-4 | mitigated | `unit/test_github_client.py`, `unit/test_extract.py` | Bounded jobs still consume CPU and storage. |
 | T-ING-5 | partially | `unit/test_process.py`, scanner and job deadlines | A parser can consume its allowed resources until stopped. |
 | T-ING-6 | mitigated | `app/ingestion/extract.py` in backend, scanner command builders | Parser vulnerabilities are separate from intentionally running repository code. |
-| T-ING-7 | partially | `docker-compose.yml`, analyzer process limits, ADR-0017 | Offline analyzer filesystem and network isolation is pending. |
+| T-ING-7 | partially | `docker-compose.yml`, `deploy/check-analyzer.py`, ADR-0017 | Analyzer workspaces are shared across scans. OSV-Scanner remains networked. |
 | T-ING-8 | mitigated | `unit/test_finding_model.py`, frontend text rendering | Unfamiliar Unicode can still mislead reviewers. |
 | T-ING-9 | partially | `analyzers/test_real_tools.py` | Gitleaks inline allow directives remain a limitation. |
 | T-ING-10 | partially | `unit/test_process.py` | Filtered process environment does not isolate the worker filesystem. |
@@ -73,6 +73,11 @@ scanning upload is unverified on this private repository.
 
 ## Open work
 
-Implement offline analyzer isolation only after ADR-0017 approval. Live
-CodeQL and SARIF uploads require a repository with code scanning enabled.
+The ADR-0017 boundary checks cover external connectivity, direct PostgreSQL
+connectivity, workspace writes, credential absence and broker ACL denials.
+Offline Playwright continues to exercise secret handling through the scan
+pipeline. Shared analyzer volumes and OSV-Scanner in the networked worker
+remain within the project's threat model.
+
+Live CodeQL and SARIF uploads require a repository with code scanning enabled.
 The load run covers a local fixture and cannot establish production capacity.

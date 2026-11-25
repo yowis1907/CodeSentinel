@@ -34,7 +34,12 @@ jobs:
         run: |
           sed "s/change-me-to-a-long-random-value/$(openssl rand -hex 24)/" .env.example > .env
           docker compose up -d --build --wait --wait-timeout 180 api web
-          docker compose up -d --no-deps --no-build worker
+          docker compose up -d --no-deps --no-build worker analyzer beat
+      - name: Verify analyzer isolation
+        run: |
+          db_ip="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(docker compose ps -q postgres)")"
+          test -n "$db_ip"
+          docker compose exec -T analyzer python - "$db_ip" < deploy/check-analyzer.py
       - name: Playwright
         working-directory: frontend
         run: npm run test:e2e

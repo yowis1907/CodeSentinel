@@ -5,7 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -52,6 +52,10 @@ class Settings(BaseSettings):
     )
 
     # Analyzers (ADR-0006)
+    analyzer_mode: Literal["local", "isolated"] = "isolated"
+    results_root: Path = Field(
+        default_factory=lambda: Path(tempfile.gettempdir()) / "codesentinel-results"
+    )
     analyzer_timeout_s: int = Field(default=180, ge=5)
     max_findings_per_analyzer: int = Field(default=2000, ge=1)
     # Extra directory searched for scanner binaries (e.g. gitleaks); PATH otherwise.
@@ -98,6 +102,12 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.environment == "production"
+
+    @model_validator(mode="after")
+    def _production_requires_isolation(self) -> "Settings":
+        if self.is_production and self.analyzer_mode != "isolated":
+            raise ValueError("production requires isolated analyzers")
+        return self
 
 
 @lru_cache

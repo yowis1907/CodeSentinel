@@ -36,11 +36,18 @@ Implemented phases of the roadmap (README → Roadmap):
   change, container restrictions, and CI dependency, secret and image checks.
   See [security self-review](docs/SECURITY_AUDIT.md) and
   [load baseline](docs/PERFORMANCE.md).
+- **ADR-0017:** ingestion and finalization stay on the trusted worker.
+  An internal Compose analyzer handles Bandit, Gitleaks, Ruff and Syft.
+  Valkey restricts its queues and the trusted transport validates finalize
+  messages before acknowledgement tracking. Invalid result files produce
+  partial coverage. OSV-Scanner stays networked on the worker.
 
-Last locally verified (2026-11-25, Phase 8): 330 backend tests, 28 frontend
-unit tests and 4 Chromium tests passed. Lint, format, type checks and build
-passed. All seven Compose service restrictions and a fresh database startup
-passed. k6 recorded 0/359 endpoint errors and 10 of 15 database connections.
+Local ADR-0017 checks passed in the offline and production Compose stacks.
+The analyzer could not connect to external HTTPS or PostgreSQL, write to
+workspaces, or access unrelated Valkey keys. DB, GitHub and Anthropic
+credentials were absent. All four Playwright tests passed including secret
+leakage and cleanup. Phase 8 k6 recorded 0/359 endpoint errors and 10 of 15
+database connections.
 
 Phase 8 [CI](https://github.com/yowis1907/CodeSentinel/actions/runs/45502345470)
 and [E2E](https://github.com/yowis1907/CodeSentinel/actions/runs/45502345436)
@@ -48,27 +55,23 @@ passed on `main` at `6ea75c3`, including the runtime and image checks. The separ
 [CodeQL run](https://github.com/yowis1907/CodeSentinel/actions/runs/45502345206)
 still failed at upload because this private repo has code scanning disabled.
 
-GitHub [CI](https://github.com/yowis1907/CodeSentinel/actions/runs/45494351408)
-passed all jobs on merge commit `1ae4633`, including the Compose smoke test.
-[CodeQL](https://github.com/yowis1907/CodeSentinel/actions/runs/45494351453)
-passed the previous workflow metadata check and failed at upload because
-code scanning is disabled on this private personal repository.
-
 ## Next
 
 - **Claude review:** inspect Phase 8 in `b8947c9..6ea75c3`. Start with the
   offline E2E boundary and leak checks, then password and session changes,
   API limits and headers, and the image patches. Check the self-review and
   k6 baseline against their evidence.
-- **ADR-0017:** Claude onayı bekleniyor. Analyzer sandbox implementation is
-  paused until Claude reviews and approves the proposed design.
+- **ADR-0017 merge:** wait for CI and E2E on
+  [PR #2](https://github.com/yowis1907/CodeSentinel/pull/2), then merge
+  `feat/analyzer-sandbox` into `main` with `--no-ff` and push.
 - Verify a live SARIF upload when GitHub code scanning is available.
   See [GitHub code scanning](docs/GITHUB_CODE_SCANNING.md).
 - **Phase 9:** release; `DEPLOYMENT.md`.
 
 ## Decisions (why)
 
-- **Modular monolith (ADR-0001):** one codebase with two processes (API and worker), simple to run.
+- **Modular monolith (ADR-0001):** one backend codebase for the API, worker,
+  analyzer and scheduler.
 - **Never execute or install repository code (ADR-0005):** download a tarball and extract it with `tarfile` `filter="data"`.
 - **Repository config and inline suppressions are ignored (ADR-0011):** `# nosec`, `# noqa` and tool configs can't hide findings.
 - **Synchronous SQLAlchemy (ADR-0009)** and **Valkey with fail-closed rate limits (ADR-0010).**
@@ -97,6 +100,8 @@ code scanning is disabled on this private personal repository.
 
 ## Last update
 
-2026-11-25, GPT (Codex): Phase 8 is on `main` and ready for Claude review.
-Implementation merged at `6ea75c3`. The working tree was clean before this
-handoff edit. Sandbox implementation awaits ADR-0017 approval.
+2026-11-25, GPT (Codex): `feat/analyzer-sandbox` implements the approved
+sandbox and pins nginx-unprivileged slim 1.30.8 without an apk step.
+At `b2ea627`, GitHub E2E, backend, frontend and Compose smoke passed.
+The image job flagged Debian libzstd1. The backend image applies DSA-6657-1
+and awaits the next CI scan.

@@ -1,6 +1,6 @@
 # ADR-0017 — Isolate offline analyzers
 
-- **Status** Proposed, pending Claude approval
+- **Status** Accepted (with modifications)
 - **Date** 2026-11-25
 
 ## Context
@@ -28,15 +28,32 @@ services. The worker itself needs PostgreSQL and Valkey.
    development simple, but subprocess limits do not isolate the network
    or protect other files visible to the worker.
 
-## Proposed decision
+## Decision
 
-Pilot option 1 via an isolated launcher that accepts only fixed analyzers
-and bounded per-scan inputs and output. Keep the launcher and its runtime
-access outside the API and application worker. Give offline analyzers no
-network. Keep OSV-Scanner separate and evaluate an outbound-only broker
-or a pinned offline advisory database before changing its current behavior.
+Run a long-lived Compose analyzer using the backend image and a separate
+Celery entry point. Reject option 1 because a Docker socket gives host-wide
+control and a container launcher would add a privileged component. Reject
+option 2 because namespace availability and setup vary by host and add
+Linux-specific operational complexity. Keep option 3 for native development
+and reject it at production startup.
 
-Use Docker Desktop with Linux containers on Windows for parity. Native
-Windows subprocesses remain useful for unit tests but do not prove Linux
-isolation. Validate denied egress, denied writes, separation from worker
-credentials, capped output, timeout and cleanup before rollout.
+Ingest on the trusted worker, run Bandit, Ruff, Gitleaks and Syft on the
+analyzer queue, and continue on the trusted finalize queue. Tasks publish
+continuations without waiting for another task result. The analyzer only joins
+an internal network with Valkey and receives a restricted broker identity.
+The identity can consume `analyzer` and publish to `finalize`. The trusted
+Kombu transport uses the real queue name and rebuilds finalize messages
+before acknowledgement bookkeeping. It accepts only a job UUID and the
+fixed finalize task. Late or missing work is handled by the scan reaper.
+
+Mount workspaces read-only and exchange bounded JSON over a result volume.
+Finalize validates each result, reapplies redaction and derives fingerprints
+on the trusted side. It also runs OSV-Scanner, optional AI review, scoring,
+persistence and cleanup.
+
+## Residual risks
+
+The analyzer container serves multiple scans. A compromised analyzer can
+read concurrent workspaces, manipulate results or delay processing despite
+child recycling. OSV-Scanner remains in the networked worker. Docker Desktop
+with Linux containers can exercise the Compose boundary on Windows.

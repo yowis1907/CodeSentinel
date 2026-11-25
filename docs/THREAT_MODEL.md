@@ -52,6 +52,7 @@ flowchart LR
 | TB-3 | GitHub → worker | Attacker-controlled archive and metadata |
 | TB-4 | OSV / PyPI → worker | Advisory and package metadata |
 | TB-5 | Worker → LLM | Redacted excerpts (opt-in); response is untrusted |
+| TB-6 | Analyzer → worker | Result volume and finalize queue carry untrusted data. Validate the actual queue, job UUID, file size and result schemas |
 
 ## 3. Assets
 
@@ -166,7 +167,7 @@ flowchart LR
 | T-SC-1, T-SC-3 | Locked Python and npm audits, redacted repository history scan, digest-pinned image scanner | Phase 8 |
 | T-SEC-1, T-SEC-2, T-SEC-4 | Offline browser checks DOM, HTTP responses, exports and API/worker logs for a synthetic token | Phase 8 |
 | T-WEB-2 to T-WEB-7 | API and nginx body caps and security headers, password change revokes sessions, per-user write and download throttles | Phase 8 |
-| T-ING-7, T-ING-10 | Worker/container restrictions present. Separate analyzer filesystem and network isolation awaits ADR-0017 approval | Phase 8 |
+| T-ING-7, T-ING-10 | Internal analyzer network, read-only workspace, restricted broker credential and validated result handoff | ADR-0017 |
 
 Found during Phase 3 implementation: Bandit automatically read a `.bandit` file
 from the scanned repository and skipped tests listed there. A test with a
@@ -186,9 +187,9 @@ not confidentiality).
 
 ## 7. Residual risks accepted for the MVP
 
-- Analyzer parser vulnerabilities (T-ING-7): mitigated by isolation and
-  updates, not eliminated. A future ADR may move analyzers into a separate
-  network-less sandbox container.
+- The offline analyzer container serves multiple scans. A compromised
+  analyzer can read concurrent workspaces and tamper with results. OSV-Scanner
+  still parses inputs in the worker with network access.
 - Prompt injection (T-AI-1) cannot be fully prevented; its impact is limited by
   design.
 - Static analysis has false negatives; a clean result is not proof of security.

@@ -18,7 +18,9 @@ from sqlalchemy.orm import Session
 from app.ai.client import AiClient
 from app.ai.review import PROMPT_VERSION, ReviewResult, run_review
 from app.analyzers.base import Analyzer, AnalyzerContext
+from app.analyzers.isolated import read_results, result_path
 from app.analyzers.models import AnalyzerResult, AnalyzerStatus
+from app.analyzers.osv import OsvScannerAnalyzer
 from app.analyzers.registry import default_analyzers
 from app.core.config import Settings
 from app.db.base import utcnow
@@ -40,6 +42,7 @@ SessionFactory = Callable[[], AbstractContextManager[Session]]
 
 COVERAGE_VERSION = 4
 _INCOMPLETE = (AnalyzerStatus.FAILED, AnalyzerStatus.TIMEOUT)
+_INGEST_COMPLETE = 60
 
 
 class RetryScanError(Exception):
@@ -130,25 +133,10 @@ def _execute(
     analyzers: list[Analyzer] | None,
     ai_client: AiClient | None,
 ) -> None:
-    repo = job.repository
-    archive = workspace / "repository.tar.gz"
+    coverage = _ingest(db, job, workspace, github, settings, report_progress=True)
     source = workspace / "src"
-
-    downloaded = github.download_tarball(repo.owner, repo.name, job.commit_sha, archive)
-    _set_progress(db, job, 30)
-
-    extraction = extract_tarball(
-        archive,
-        source,
-        max_files=settings.max_extracted_files,
-        max_total_bytes=settings.max_extracted_bytes,
-    )
-    archive.unlink(missing_ok=True)
-    _set_progress(db, job, 60)
-
     inventory = build_inventory(source, max_file_bytes=settings.max_analyzed_file_bytes)
     _set_progress(db, job, 65)
-
     ctx = AnalyzerContext(
         source=source, settings=settings, analyzable_python_files=inventory.analyzable_files
     )
@@ -157,9 +145,50 @@ def _execute(
     for index, analyzer in enumerate(selected, start=1):
         results.append(analyzer.run(ctx))
         _set_progress(db, job, 65 + int(30 * index / max(len(selected), 1)))
+    _persist(db, job, source, settings, ai_client, results, coverage, inventory.as_dict())
 
-    # Opt-in AI review runs before anything is written, so no transaction stays
-    # open during the model call; it needs the workspace for code excerpts.
+
+def _ingest(
+    db: Session,
+    job: ScanJob,
+    workspace: Path,
+    github: GitHubClient,
+    settings: Settings,
+    *,
+    report_progress: bool = False,
+) -> dict[str, object]:
+    repo = job.repository
+    archive = workspace / "repository.tar.gz"
+    source = workspace / "src"
+
+    downloaded = github.download_tarball(repo.owner, repo.name, job.commit_sha, archive)
+    if report_progress:
+        _set_progress(db, job, 30)
+
+    extraction = extract_tarball(
+        archive,
+        source,
+        max_files=settings.max_extracted_files,
+        max_total_bytes=settings.max_extracted_bytes,
+    )
+    archive.unlink(missing_ok=True)
+    if report_progress:
+        _set_progress(db, job, _INGEST_COMPLETE)
+    return {"download_bytes": downloaded, "extraction": extraction.as_dict()}
+
+
+def _persist(
+    db: Session,
+    job: ScanJob,
+    source: Path,
+    settings: Settings,
+    ai_client: AiClient | None,
+    results: list[AnalyzerResult],
+    ingestion: dict[str, object],
+    inventory: dict[str, object],
+) -> None:
+    # Review before writing findings. Finalize holds the job lock until persistence
+    # so duplicate callbacks cannot race to persist or remove the workspace.
     ai_result = _ai_review(job, results, source, settings, ai_client)
     to_persist = list(results)
     if ai_result is not None and ai_result.observations:
@@ -177,9 +206,8 @@ def _execute(
     job.tool_versions = {r.name: r.version for r in results if r.version}
     coverage: dict[str, object] = {
         "version": COVERAGE_VERSION,
-        "download_bytes": downloaded,
-        "extraction": extraction.as_dict(),
-        "inventory": inventory.as_dict(),
+        **ingestion,
+        "inventory": inventory,
         "analyzers": {r.name: r.coverage_entry() for r in results},
         "incomplete_analyzers": incomplete,
         "findings": summary,
@@ -194,6 +222,93 @@ def _execute(
     job.coverage = {**coverage, "risk": risk.as_dict()}
     status = ScanStatus.PARTIAL if incomplete else ScanStatus.COMPLETED
     _finish(db, job, status=status, error_code="analyzer_failed" if incomplete else None)
+
+
+def _isolated_ingest_complete(job: ScanJob) -> bool:
+    # Older workers also reported 60%, but only the isolated ingest
+    # commits extraction metadata at that point.
+    return (
+        job.status == ScanStatus.RUNNING.value
+        and job.progress == _INGEST_COMPLETE
+        and "extraction" in job.coverage
+    )
+
+
+def ingest_isolated(
+    session_factory: SessionFactory,
+    job_id: UUID,
+    github: GitHubClient,
+    settings: Settings,
+    *,
+    final_attempt: bool,
+) -> bool:
+    workspace = settings.workspace_root / str(job_id)
+    with session_factory() as db:
+        job = scan_repo.get_internal(db, job_id, for_update=True)
+        if job is None or job.status not in (ScanStatus.QUEUED.value, ScanStatus.RUNNING.value):
+            return False
+        if _isolated_ingest_complete(job):
+            return True  # Redeliver the publication if ingest committed before a broker error.
+        try:
+            shutil.rmtree(workspace, ignore_errors=True)
+            workspace.mkdir(parents=True)
+            job.status = ScanStatus.RUNNING.value
+            job.started_at = utcnow()
+            job.coverage = _ingest(db, job, workspace, github, settings)
+            _set_progress(db, job, _INGEST_COMPLETE)
+            return True
+        except (IngestionError, TransientIngestionError) as exc:
+            shutil.rmtree(workspace, ignore_errors=True)
+            if isinstance(exc, TransientIngestionError) and not final_attempt:
+                db.rollback()
+                raise RetryScanError from exc
+            _finish(db, job, status=ScanStatus.FAILED, error_code=exc.code)
+        except Exception:
+            shutil.rmtree(workspace, ignore_errors=True)
+            db.rollback()
+            logger.error("isolated ingest crashed", extra={"scan_id": str(job_id)})
+            _finish(db, job, status=ScanStatus.FAILED, error_code="internal_error")
+        return False
+
+
+def finalize_isolated(
+    session_factory: SessionFactory, job_id: UUID, settings: Settings, ai_client: AiClient | None
+) -> None:
+    workspace = settings.workspace_root / str(job_id)
+    with session_factory() as db:
+        job = scan_repo.get_internal(db, job_id, for_update=True)
+        if job is None or not _isolated_ingest_complete(job):
+            return
+        try:
+            source = workspace / "src"
+            inventory = build_inventory(source, max_file_bytes=settings.max_analyzed_file_bytes)
+            context = AnalyzerContext(source, settings, inventory.analyzable_files)
+            results = read_results(settings, job_id)
+            results.append(OsvScannerAnalyzer().run(context))
+            _persist(
+                db,
+                job,
+                source,
+                settings,
+                ai_client,
+                results,
+                job.coverage or {},
+                inventory.as_dict(),
+            )
+        except Exception:
+            db.rollback()
+            logger.error("isolated finalize crashed", extra={"scan_id": str(job_id)})
+            _finish(db, job, status=ScanStatus.FAILED, error_code="internal_error")
+        finally:
+            shutil.rmtree(workspace, ignore_errors=True)
+            _remove_result(result_path(settings, job_id))
+
+
+def _remove_result(path: Path) -> None:
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        logger.warning("could not remove analyzer result")
 
 
 def _ai_review(
@@ -256,6 +371,33 @@ def fail_stale_scans(db: Session, settings: Settings) -> int:
         queued_before=now - timedelta(seconds=settings.queued_scan_timeout_s),
     )
     db.commit()
+    if settings.analyzer_mode == "isolated":
+        _reap_workspaces(db, settings)
     if count:
         logger.warning("stale scans failed", extra={"count": count})
     return count
+
+
+def _reap_workspaces(db: Session, settings: Settings) -> None:
+    for root in (settings.workspace_root, settings.results_root):
+        if not root.is_dir():
+            continue
+        for entry in root.iterdir():
+            try:
+                job_id = UUID(entry.name.split(".", 1)[0])
+            except ValueError:
+                continue
+            if str(job_id) != entry.name.split(".", 1)[0]:
+                continue
+            job = scan_repo.get_internal(db, job_id, for_update=True)
+            if job is None or job.status in {
+                ScanStatus.COMPLETED.value,
+                ScanStatus.PARTIAL.value,
+                ScanStatus.FAILED.value,
+                ScanStatus.CANCELLED.value,
+            }:
+                if root == settings.workspace_root:
+                    shutil.rmtree(entry, ignore_errors=True)
+                else:
+                    _remove_result(entry)
+            db.commit()
