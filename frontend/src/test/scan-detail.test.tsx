@@ -22,7 +22,8 @@ describe("scan detail", () => {
     const settled = calls;
     await new Promise((r) => setTimeout(r, 2500));
     expect(calls).toBe(settled); // polling stopped once the scan finished
-  });
+    // Up to two poll intervals plus the 2.5 s quiet check exceed the 5 s default.
+  }, 10_000);
 
   it("explains a failed scan", async () => {
     server.use(
