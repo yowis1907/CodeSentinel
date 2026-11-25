@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
@@ -28,17 +29,21 @@ async function fillAuth(page, email, button) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: button }).click();
-  await expect(page).toHaveURL(/\/scans$/);
+  await expect(page).toHaveURL(new URL("/", page.url()).href);
 }
 
 async function register(page) {
   const email = `fixture-${randomUUID()}@example.com`;
   await page.goto("/register");
   await fillAuth(page, email, "Create account");
+  await page.getByRole("navigation", { name: "Main", exact: true }).getByRole("link", { name: "Scans" }).click();
   return email;
 }
 
 async function accessible(page) {
+  await page.evaluate(() => Promise.allSettled(document.getAnimations()
+    .filter((animation) => (animation.effect?.getComputedTiming().endTime ?? Infinity) < 1000)
+    .map((animation) => animation.finished)));
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) }))).toEqual([]);
@@ -56,6 +61,7 @@ async function download(page, name) {
 test("registers, signs out, and signs back in with accessible pages", async ({ page }) => {
   const email = await register(page);
   await accessible(page);
+  await page.getByLabel("Account menu").click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login/);
   await accessible(page);
@@ -74,7 +80,9 @@ test("scans, reviews, exports and enforces ownership without leaking the fixture
   await page.getByLabel("Public GitHub repository").fill("https://github.com/fixture/offline");
   await page.getByRole("button", { name: "Start scan" }).click();
   await expect(page.getByRole("progressbar", { name: "Scan progress" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Download SBOM" })).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByText("Downloads", { exact: true })).toBeVisible({ timeout: 45_000 });
+  await page.getByText("Downloads", { exact: true }).click();
+  await expect(page.getByRole("link", { name: "Download SBOM" })).toBeVisible();
   const scanUrl = page.url();
   await accessible(page);
 
@@ -99,6 +107,7 @@ test("scans, reviews, exports and enforces ownership without leaking the fixture
   await dialog.getByLabel("New status").selectOption("false_positive");
   await dialog.getByLabel("Reason").fill("Synthetic credential fixture");
   await dialog.getByRole("button", { name: "Save status" }).click();
+  await expect(dialog.getByText("Finding status saved")).toBeVisible();
   await expect(dialog.getByRole("region", { name: "Status history" })).toContainText("Synthetic credential fixture");
   expect((await page.content()).includes(fixtureToken), "fixture token in the updated DOM").toBe(false);
   await page.keyboard.press("Escape");
@@ -154,5 +163,74 @@ test("nginx sets security headers on HTML, API errors and oversized responses", 
     } else {
       expect(headers["strict-transport-security"]).toBeUndefined();
     }
+  }
+});
+
+test("checks both themes, reduced motion, responsive layout and drawer focus", async ({ page }) => {
+  test.setTimeout(150_000);
+  await register(page);
+  await page.getByLabel("Public GitHub repository").fill("https://github.com/fixture/offline");
+  await page.getByRole("button", { name: "Start scan" }).click();
+  const finding = page.getByRole("button", { name: /possible secret/i }).first();
+  await expect(finding).toBeVisible({ timeout: 45_000 });
+  const scanPath = new URL(page.url()).pathname;
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const theme of ["dark", "light"]) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.evaluate((selected) => localStorage.setItem("cs-theme", selected), theme);
+    for (const [name, path] of [["overview", "/"], ["scans", "/scans"], ["scan", scanPath], ["coverage", scanPath + "?tab=coverage"], ["dependencies", scanPath + "?tab=dependencies"], ["login", "/login"], ["register", "/register"]]) {
+      await page.goto(path);
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      if (path === "/") await expect(page.getByText("Total scans")).toBeVisible();
+      if (path === scanPath) await expect(finding).toBeVisible();
+      if (name === "dependencies") await expect(page.getByText("Total packages")).toBeVisible();
+      for (const width of [375, 768, 1024, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), name + " at " + width).toBeLessThanOrEqual(width);
+      }
+      await accessible(page);
+      if (name === "overview") {
+        const ratios = await page.evaluate(() => {
+          const probe = document.createElement("span");
+          document.body.append(probe);
+          function luminance(token) {
+            probe.style.color = "var(" + token + ")";
+            const [r, g, b] = getComputedStyle(probe).color.match(/\d+(?:\.\d+)?/g).map(Number).map((value) => {
+              const s = value / 255;
+              return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+            });
+            return r * 0.2126 + g * 0.7152 + b * 0.0722;
+          }
+          const pairs = [["--color-ink", "--color-panel"], ["--color-muted", "--color-panel"], ["--on-action", "--action"]];
+          const values = pairs.map(([x, y]) => {
+            const [a, b] = [luminance(x), luminance(y)].sort((a, b) => a - b);
+            return (b + 0.05) / (a + 0.05);
+          });
+          probe.remove();
+          return values;
+        });
+        expect(Math.min(...ratios)).toBeGreaterThanOrEqual(4.5);
+      }
+      if (process.env.E2E_SCREENSHOTS) {
+        await page.screenshot({ path: join(root, "docs", "screenshots", name + "-" + theme + ".png"), fullPage: true, animations: "disabled" });
+      }
+    }
+    await page.goto(scanPath);
+    await finding.click();
+    const drawer = page.getByRole("dialog");
+    await expect(drawer).toBeVisible();
+    expect(await drawer.evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+    for (let n = 0; n < 12; n++) {
+      await page.keyboard.press("Tab");
+      const inside = await drawer.evaluate((el) => el.contains(document.activeElement) || document.activeElement === document.body);
+      expect(inside).toBe(true);
+    }
+    if (process.env.E2E_SCREENSHOTS) {
+      await page.screenshot({ path: join(root, "docs", "screenshots", "finding-" + theme + ".png"), animations: "disabled" });
+    }
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await expect(finding).toBeFocused();
   }
 });

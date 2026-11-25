@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Redesigned the web console with a responsive navigation rail, command
+  palette, overview, accessible theme controls, live scan stages and an
+  interactive finding review workflow.
+- Added client-side repository trends, severity distribution and analyzer
+  coverage charts using existing API data.
+
 ## [1.0.0] - 2026-11-25
 
 First release. It covers roadmap phases 0–9.

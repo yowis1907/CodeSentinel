@@ -91,6 +91,15 @@ still failed at upload because this private repo has code scanning disabled.
 
 ## Next
 
+- **Claude approval pending (console data):** an owner-scoped overview endpoint
+  would supply the distinct open-issue count and complete-history aggregates.
+  The console currently uses the latest 100 scans for trends and severity.
+  Global history search/sort needs scan list query parameters. Findings need
+  server-side status, sort and grouping across pages. The dependency summary
+  lacks an unpinned total, and coverage exposes skipped counts by reason but
+  lacks their file paths. A scan stage field would make each live step observable
+  in isolated mode. The console labels limited data and uses the existing API.
+
 - **User action:** fix the GitHub Actions billing or spending limit, then
   rerun CI and E2E on `main`. Enable code scanning, or make the repo public,
   so CodeQL and live SARIF upload can be verified
@@ -139,7 +148,19 @@ still failed at upload because this private repo has code scanning disabled.
 
 ## Last update
 
-2026-11-25, Claude: Phase 9 (release 1.0.0) is implemented on
+2026-11-25, GPT (Codex): Redesigned the console on `feat/ui-redesign`.
+Added `lucide-react` for a single icon set and
+`@fontsource-variable/plus-jakarta-sans` / `@fontsource-variable/jetbrains-mono`
+to self-host the requested fonts under the existing CSP. Replaced both
+previous font packages. CSS and native dialogs handle motion and focus.
+Lint, TypeScript, 33 unit tests, the 373 kB JS build (114 kB gzip), npm audit
+and five Docker Playwright tests passed. Browser tests checked axe, reduced
+motion, drawer focus, the redacted fixture and widths of 375, 768, 1024 and
+1440 px in both themes. Panel ink/muted contrast measured 14.65/6.26 in dark
+and 15.94/7.46 in light, with a 5.24:1 CTA text contrast in both. Saved 16
+fixture screenshots in `docs/screenshots/`.
+
+Previous handoff (2026-11-25, Claude): Phase 9 (release 1.0.0) is implemented on
 `feat/release-v1` and merged into `main` with `--no-ff` (merge `3a1e96e`).
 `main` and `feat/release-v1` are pushed to origin (user approved).
 No uncommitted changes. Nothing is tagged. The 1.0.0 tag and the

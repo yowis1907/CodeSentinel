@@ -123,6 +123,7 @@ describe("scan detail", () => {
     expect(await history.findByText("Safe fixture")).toBeInTheDocument();
     expect(history.getByText("open → false positive")).toBeInTheDocument();
     expect(history.getByRole("time")).toHaveAttribute("datetime", "2026-11-25T12:00:00Z");
+    await userEvent.click(screen.getByText("Downloads"));
     expect(screen.getByRole("link", { name: "Download SARIF" })).toHaveAttribute(
       "href", "/api/v1/scans/s1/sarif",
     );

@@ -3,6 +3,7 @@ import { Navigate, useLocation } from "react-router";
 
 import { ApiError } from "../api/client";
 import { useMe } from "../api/hooks";
+import { Retry, Skeleton } from "./ConsoleUI";
 import { sessionExpired } from "../api/session";
 
 export function RequireAuth({ children }: { children: ReactNode }) {
@@ -11,9 +12,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 
   if (me.isPending) {
     return (
-      <p className="p-8 text-muted" role="status">
-        Checking your session…
-      </p>
+      <main className="auth-form"><Skeleton label="Checking your session…" /></main>
     );
   }
   if (me.error instanceof ApiError && me.error.status === 401) {
@@ -23,9 +22,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   }
   if (me.isError) {
     return (
-      <p className="p-8 text-fail" role="alert">
-        The server could not be reached. Reload the page to try again.
-      </p>
+      <main className="auth-form"><Retry retry={() => void me.refetch()}>The server could not be reached.</Retry></main>
     );
   }
   return <>{children}</>;

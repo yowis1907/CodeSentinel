@@ -9,11 +9,11 @@ import { API, server, user } from "./server";
 
 describe("sign-in", () => {
   it.each([
-    [null, "/scans"],
+    [null, "/"],
     ["/scans/s1?tab=dependencies", "/scans/s1?tab=dependencies"],
-    ["//evil.example.com", "/scans"],
-    ["https://evil.example.com", "/scans"],
-    ["/\\evil.example.com", "/scans"],
+    ["//evil.example.com", "/"],
+    ["https://evil.example.com", "/"],
+    ["/\\evil.example.com", "/"],
   ])("only redirects to same-site paths after login (%s)", (next, expected) => {
     expect(safeNext(next)).toBe(expected);
   });
@@ -24,6 +24,17 @@ describe("sign-in", () => {
       password: "Use at least 12 characters.",
     });
     expect(validate("login", "a@b.co", "x")).toEqual({});
+  });
+
+  it("reveals and re-masks the password without changing the value", async () => {
+    renderApp("/login");
+    const password = screen.getByLabelText("Password");
+    await userEvent.type(password, "fixture password");
+    await userEvent.click(screen.getByRole("button", { name: "Show password" }));
+    expect(password).toHaveAttribute("type", "text");
+    expect(password).toHaveValue("fixture password");
+    await userEvent.click(screen.getByRole("button", { name: "Hide password" }));
+    expect(password).toHaveAttribute("type", "password");
   });
 
   it("shows field errors and does not submit invalid input", async () => {

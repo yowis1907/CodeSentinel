@@ -1,3 +1,5 @@
+import { Sparkles } from "lucide-react";
+import { Retry, Skeleton } from "./ConsoleUI";
 import { ApiError } from "../api/client";
 import { useAiReview } from "../api/hooks";
 
@@ -18,15 +20,15 @@ const LIKELIHOOD: Record<string, string> = {
 export function AiReviewView({ scanId }: { scanId: string }) {
   const review = useAiReview(scanId, true);
 
-  if (review.isPending) return <p role="status" className="text-muted">Loading AI review…</p>;
+  if (review.isPending) return <Skeleton label="Loading AI review…" />;
   if (review.error instanceof ApiError && review.error.status === 404) {
     return <p className="text-muted">No AI review was recorded for this scan.</p>;
   }
-  if (review.isError) return <p role="alert" className="text-fail">The AI review could not be loaded.</p>;
+  if (review.isError) return <Retry retry={() => void review.refetch()}>The AI review could not be loaded.</Retry>;
 
   const r = review.data;
   return (
-    <div className="max-w-3xl space-y-6">
+    <div className="card space-y-6"><div className="flex items-center gap-2 text-warn"><Sparkles size={18} aria-hidden="true" /><strong>Unverified AI suggestions</strong></div>
       <p className="border-l-4 border-accent bg-accent-soft px-3 py-2 text-sm">
         These are AI-generated suggestions{r.model ? ` from ${r.model}` : ""}, not verified scanner
         results. They can be wrong and are not part of the risk score. {r.findings_sent} findings were

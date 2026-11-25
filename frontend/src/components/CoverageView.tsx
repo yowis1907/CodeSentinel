@@ -1,3 +1,4 @@
+import { CircleCheck, CircleMinus, CircleX, Clock } from "lucide-react";
 import type { Scan } from "../api/types";
 
 const ANALYZER_PURPOSE: Record<string, string> = {
@@ -29,41 +30,37 @@ export function CoverageView({ scan }: { scan: Scan }) {
   const skipped = { ...(scan.coverage.extraction?.skipped ?? {}), ...(inv?.skipped ?? {}) };
   const excluded = scan.coverage.risk?.excluded_findings ?? {};
 
+  const icons = { ok: CircleCheck, skipped: CircleMinus, failed: CircleX, timeout: Clock };
+  const languages = Object.entries(inv?.languages ?? {});
+  const maxFiles = Math.max(1, ...languages.map(([, n]) => n));
+
   return (
-    <div className="grid gap-10 md:grid-cols-2">
-      <section>
+    <div className="panels">
+      <section className="card">
         <h3 className="font-medium">What ran</h3>
-        <table className="mt-2 w-full border-collapse text-left text-sm">
-          <caption className="sr-only">Analyzers and their results</caption>
-          <thead className="border-b border-ink text-muted">
-            <tr>
-              <th scope="col" className="py-2 pr-4 font-medium">Analyzer</th>
-              <th scope="col" className="py-2 pr-4 font-medium">Result</th>
-              <th scope="col" className="py-2 text-right font-medium">Findings</th>
-            </tr>
-          </thead>
-          <tbody>
-            {analyzers.map(([name, a]) => {
-              const status = STATUS_TEXT[a.status] ?? { text: a.status, tone: "" };
-              return (
-                <tr key={name} className="border-b border-rule align-top">
-                  <td className="py-2 pr-4">
-                    {name} <span className="font-mono text-xs text-muted">{a.version}</span>
-                    <p className="text-xs text-muted">{ANALYZER_PURPOSE[name]}</p>
-                  </td>
-                  <td className={`py-2 pr-4 ${status.tone}`}>
-                    {status.text}
-                    {a.error && <p className="text-xs text-muted">{SKIP_REASON[a.error] ?? a.error}</p>}
-                  </td>
-                  <td className="py-2 text-right tabular-nums">{a.findings}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className="mt-3 grid gap-2">
+          {analyzers.map(([name, a]) => {
+            const status = STATUS_TEXT[a.status] ?? { text: a.status, tone: "" };
+            const Icon = icons[a.status] ?? CircleMinus;
+            return (
+              <article key={name} className="motion-in rounded-lg bg-sheet p-3 text-sm">
+                <div>
+                  {name} <span className="font-mono text-xs text-muted">{a.version}</span>
+                  <p className="text-xs text-muted">{ANALYZER_PURPOSE[name]}</p>
+                </div>
+                <div className={`mt-2 flex flex-wrap items-center gap-2 ${status.tone}`}>
+                  <Icon size={16} aria-hidden="true" />
+                  {status.text}
+                  {a.error && <p className="text-xs text-muted">{SKIP_REASON[a.error] ?? a.error}</p>}
+                </div>
+                <div className="mt-1 text-xs text-muted">{a.findings} findings</div>
+              </article>
+            );
+          })}
+        </div>
       </section>
 
-      <section>
+      <section className="card">
         <h3 className="font-medium">What was read</h3>
         {inv && (
           <dl className="mt-2 grid grid-cols-[1fr_auto] gap-y-1 text-sm">
@@ -80,10 +77,22 @@ export function CoverageView({ scan }: { scan: Scan }) {
           </dl>
         )}
         {inv && Object.keys(inv.languages).length > 0 && (
-          <p className="mt-3 text-sm text-muted">
-            Languages present: {Object.entries(inv.languages).map(([l, n]) => `${l} (${n})`).join(", ")}.
-            Security rules cover Python; secret scanning covers all text files.
-          </p>
+          <div className="mt-5 grid gap-2 text-sm">
+            <h3 className="font-bold">Language distribution</h3>
+            {languages.map(([language, count]) => (
+              <div key={language} className="grid grid-cols-[minmax(0,1fr)_1fr_32px] items-center gap-2">
+                <span className="break-words">{language}</span>
+                <meter
+                  className="meter bar-fill"
+                  min={0}
+                  max={maxFiles}
+                  value={count}
+                  aria-label={language}
+                />
+                <span>{count}</span>
+              </div>
+            ))}
+          </div>
         )}
         {Object.keys(excluded).length > 0 && (
           <>

@@ -46,6 +46,16 @@ separately. A clean scan does not prove that a repository is secure.
 - **Never store or display complete secrets.** Detected credentials are redacted.
 - **Be honest about coverage.** Reports state what was analyzed and what was not.
 
+## Web console
+
+![Security overview in dark mode](docs/screenshots/overview-dark.png)
+
+![Scan results in light mode](docs/screenshots/scan-light.png)
+
+[Sign-in screen](docs/screenshots/login-dark.png) ·
+[Finding details](docs/screenshots/finding-dark.png) ·
+[More screenshots](docs/screenshots/)
+
 ## Architecture
 
 Modular monolith: FastAPI backend, PostgreSQL, Celery workers with Redis,

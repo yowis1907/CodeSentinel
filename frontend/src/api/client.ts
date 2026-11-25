@@ -78,3 +78,6 @@ export function toQuery(params: Record<string, string | number | boolean | strin
   const text = search.toString();
   return text ? `?${text}` : "";
 }
+export function scanExportUrl(id: string, format: "report" | "sarif" | "sbom") {
+  return API_BASE + "/scans/" + encodeURIComponent(id) + "/" + format;
+}

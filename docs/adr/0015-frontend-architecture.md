@@ -36,6 +36,17 @@ vector. Scan progress has to update without user action.
   focus return), WAI-ARIA tabs, labelled form controls, severity conveyed by
   text and shape as well as colour, visible focus, reduced-motion respected.
 - **Node 26** pinned in `.nvmrc`, `engines`, CI and the Docker build image.
+- **Console design system:** use shared surface, text, action and severity
+  tokens in a Swiss-style dashboard. Start in dark mode and store the
+  explicit light/dark preference locally. Self-host Plus Jakarta Sans and
+  JetBrains Mono through Fontsource. Use Lucide for icons.
+- **Interaction:** use CSS transform and opacity motion with 150, 250 and
+  400 ms tokens. Respect reduced motion in CSS and numeric transitions.
+  Native dialogs provide modal focus handling for commands, mobile navigation
+  and finding details. A polite live region announces successful actions.
+- **Data scope:** the overview uses recent scan history and API coverage
+  summaries. Scan and finding tables keep their existing API pagination.
+  Local filters and sort controls label the page scope where applicable.
 
 ## Consequences
 
