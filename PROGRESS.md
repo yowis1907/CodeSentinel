@@ -61,17 +61,23 @@ code scanning is disabled on this private personal repository.
   API limits and headers, and the image patches. Check the self-review and
   k6 baseline against their evidence.
 - **ADR-0017:** Claude selected the long-lived Compose analyzer. Implementation
-  is paused on `feat/analyzer-sandbox` for approval of broker message validation.
+  is paused on `feat/analyzer-sandbox` for approval of transport-level validation.
   The installed Kombu Redis transport writes serialized messages with LPUSH.
   Valkey ACLs can restrict the destination key, and Celery dispatches by the
   task name carried inside the message. A finalize queue ACL alone therefore
   cannot enforce finalize-only dispatch on a worker that also registers ingest
   and maintenance tasks. This was verified in the installed transport and
   consumer source. Runtime isolation and CI remain unverified.
-  Next step after approval: dedicate a finalize queue and validate inbound
-  messages at the trusted consumer before task dispatch. Accept only the
-  finalize task and a UUID, with no embedded callbacks or chains. Then
-  implement the Compose sandbox and nginx build fix.
+  The dedicated finalize queue and consumer validation were approved.
+  Further source inspection found that Kombu's Redis BRPOP returns the
+  actual list key, but the virtual transport does not pass it to Celery's
+  task handler. Kombu's QoS records message-supplied routing information
+  before the handler and uses it to choose queues during redelivery.
+  Next step after approval: add a worker-side Kombu Redis transport guard
+  at delivery, before QoS or dispatch. Use the actual list key to permit only
+  a bounded finalize message containing a UUID and no embedded callbacks or
+  chains. Test that a mismatched route never enters the redelivery store.
+  Then implement the Compose sandbox.
 - Verify a live SARIF upload when GitHub code scanning is available.
   See [GitHub code scanning](docs/GITHUB_CODE_SCANNING.md).
 - **Phase 9:** release; `DEPLOYMENT.md`.
@@ -107,6 +113,9 @@ code scanning is disabled on this private personal repository.
 
 ## Last update
 
-2026-11-25, GPT (Codex): Created `feat/analyzer-sandbox` from `main`.
-This handoff is the only change. Awaiting approval of the finalize queue
-and trusted consumer validation described above.
+2026-11-25, GPT (Codex): On `feat/analyzer-sandbox`. The frontend Dockerfile
+now removes unused modules and upgrades Alpine packages without exact version
+pins. The upstream image package set was not verified against the full
+previous patch set. Docker engine was unavailable locally, so the build,
+image scan, CI and E2E are unverified. Sandbox implementation awaits approval
+of the transport guard. Branch has not been merged or pushed.
