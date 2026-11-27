@@ -163,7 +163,7 @@ still failed at upload because this private repo has code scanning disabled.
 
 ## Last update
 
-2026-11-28, Claude: Merged both branches into `main` (not pushed):
+2026-11-28, Claude: Merged both branches into `main` and pushed to origin (`d26500f`):
 - `feat/console-api`: backend; 368 tests passed;
 - GPT's `fix/ui-polish`: frontend motion, risk trend chart, status badges and
   path truncation. Claude reran lint, tsc, 37 unit tests, build and audit,
