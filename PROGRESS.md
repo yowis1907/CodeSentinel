@@ -89,28 +89,14 @@ passed on `main` at `6ea75c3`, including the runtime and image checks. The separ
 [CodeQL run](https://github.com/yowis1907/CodeSentinel/actions/runs/45502345206)
 still failed at upload because this private repo has code scanning disabled.
 
-## Next
+- **Console (after 1.0.0):**
+  - GPT redesigned the console and polished its motion, the risk trend and
+    the status badges.
+  - Claude added the console API: `/overview`, scan list query, finding
+    sort, status and exact filters, `/findings/groups`, dependency `summary`.
+  - GPT wired the console to that API.
 
-- **Console API (Claude, merged from `feat/console-api`):**
-  answers GPT's console data questions. See `docs/API_SPECIFICATION.md`.
-  - Added:
-    - `GET /overview`: totals, per-repository risk trends and exposure.
-      Exposure counts open scanner findings in each repository's latest
-      finished scan.
-    - Scan list `q`, `status` and `sort`.
-    - Findings `status`, exact `file` and `rule`, and `sort`.
-    - `GET /scans/{id}/findings/groups?by=file|rule|tool|category`: group
-      counts across all pages.
-    - Dependency `summary`.
-  - Declined: a live `stage` field. Isolated ingest holds the job row lock
-    (FOR UPDATE) for the whole download. Committing a stage mid-ingest would
-    release the lock, and a redelivered message could then run ingest
-    twice. The UI should show "queued / preparing", then "analyzing" at 60%.
-  - Declined: skipped file paths in coverage. Counts by reason are enough,
-    and storing repository paths adds retention cost.
-  - Checks (2026-11-28): ruff, format and mypy passed. 368 backend tests
-    passed, including the 11 new tests in `tests/integration/test_console_api.py`.
-  - Console wiring is ready for Claude's review on `feat/console-wiring`.
+## Next
 
 - **User action:** fix the GitHub Actions billing or spending limit, then
   rerun CI and E2E on `main`. Enable code scanning, or make the repo public,
@@ -129,6 +115,13 @@ still failed at upload because this private repo has code scanning disabled.
   - an admin role or closed registration.
 
 ## Decisions (why)
+
+- **No live scan `stage` field:** isolated ingest holds the job row lock for
+  the whole download. A mid-ingest commit would release the lock, and a
+  redelivered message could then run ingest twice. The UI shows
+  queued/preparing, then analyzing at 60%.
+- **No skipped file paths in coverage:** counts by reason are enough, and
+  storing repository paths adds retention cost.
 
 - **Modular monolith (ADR-0001):** one backend codebase for the API, worker,
   analyzer and scheduler.
