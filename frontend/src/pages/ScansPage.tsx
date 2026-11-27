@@ -1,3 +1,4 @@
+import { useDebounced } from "../components/FindingsView";
 import { useRowEntrance } from "../components/useRowEntrance";
 import { ScanStatusBadge } from "../components/ScanStatusBadge";
 import { type FormEvent, useId, useRef, useState } from "react";
@@ -7,7 +8,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { ApiError } from "../api/client";
 import { ACTIVE, useCreateScan, useScans } from "../api/hooks";
-import type { Scan } from "../api/types";
+import type { Scan, ScanSort } from "../api/types";
 import { Pagination } from "../components/Pagination";
 import { RiskNumber } from "../components/Verdict";
 import { ASSESSMENT, STATUS_LABEL, describeError, formatDate, shortSha } from "../lib/text";
@@ -164,26 +165,17 @@ function StatusCell({ scan }: { scan: Scan }) {
 
 export function ScansPage() {
   const [offset, setOffset] = useState(0);
-  const scans = useScans(offset);
   const [params, setParams] = useSearchParams();
   const search = params.get("q") ?? "";
   const status = params.get("status") ?? "";
-  const sort = params.get("sort") ?? "latest";
-  const rowEntrance = useRowEntrance(JSON.stringify([search, status, sort, offset]), Boolean(scans.data?.total));
-  const items = (scans.data?.items ?? []).filter(
-    (scan) =>
-      (!status || (status === "active" ? ACTIVE.has(scan.status) : scan.status === status)) &&
-      (scan.repository.owner + "/" + scan.repository.name)
-        .toLowerCase()
-        .includes(search.trim().toLowerCase()),
-  );
-  items.sort((a, b) =>
-    sort === "risk"
-      ? (b.risk.overall ?? -1) - (a.risk.overall ?? -1)
-      : sort === "oldest"
-        ? a.created_at.localeCompare(b.created_at)
-        : b.created_at.localeCompare(a.created_at),
-  );
+  const rawSort = params.get("sort");
+  const sort: ScanSort = rawSort === "oldest" || rawSort === "risk_asc" || rawSort === "risk_desc"
+    ? rawSort : rawSort === "risk" ? "risk_desc" : "newest";
+  const q = useDebounced(search.trim().slice(0, 140));
+  const statuses = status === "active" ? [...ACTIVE] : Object.hasOwn(STATUS_LABEL, status) ? [status] : [];
+  const scans = useScans(offset, { q, status: statuses, sort });
+  const items = scans.data?.items ?? [];
+  const rowEntrance = useRowEntrance(JSON.stringify([q, status, sort, offset]), Boolean(scans.data?.total));
   function change(key: string, value: string) {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
@@ -210,6 +202,7 @@ export function ScansPage() {
               type="search"
               aria-label="Filter scan history"
               placeholder="Search repositories"
+              maxLength={140}
               value={search}
               onChange={(e) => change("q", e.target.value)}
               className="min-w-0 flex-1"
@@ -232,25 +225,23 @@ export function ScansPage() {
           <label className="control">
             <ArrowDownUp size={16} aria-hidden="true" />
             <select aria-label="Sort scans" value={sort} onChange={(e) => change("sort", e.target.value)}>
-              <option value="latest">Newest</option>
+              <option value="newest">Newest</option>
               <option value="oldest">Oldest</option>
-              <option value="risk">Highest risk</option>
+              <option value="risk_desc">Highest risk</option>
+              <option value="risk_asc">Lowest risk</option>
             </select>
           </label>
         </div>
-        {(search || status || sort !== "latest") && (
-          <p className="mb-3 text-xs text-muted">Search, filters and sorting apply to the current page.</p>
-        )}
         {scans.isPending && <Skeleton label="Loading scans…" />}
         {scans.isError && <Retry retry={() => void scans.refetch()}>Scans could not be loaded.</Retry>}
         {scans.data && scans.data.total === 0 && (
-          <p className="text-muted">No scans yet. Paste a repository URL above to run the first one.</p>
+          <p className="text-muted">{q || statuses.length ? "No scans match these filters." : "No scans yet. Paste a repository URL above to run the first one."}</p>
         )}
         {scans.data && scans.data.total > 0 && (
           <>
             <div className="data-wrap">
               <table className="w-full border-collapse text-left text-sm">
-                <caption className="sr-only">Your scans, newest first</caption>
+                <caption className="sr-only">Scan history</caption>
                 <thead className="border-b border-ink text-muted">
                   <tr>
                     <th scope="col" className="py-2 pr-4 font-medium">
@@ -318,7 +309,6 @@ export function ScansPage() {
                 </tbody>
               </table>
             </div>
-            {!items.length && <p className="py-4 text-sm text-muted">No matches on this page.</p>}
             <Pagination
               total={scans.data.total}
               limit={scans.data.limit}

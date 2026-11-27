@@ -250,15 +250,11 @@ dialog.sheet[open].closing {
   }
 }
 .risk-arc {
-  transform-origin: center;
-  transform-box: fill-box;
-  animation: arc-in var(--slow) both;
+  animation: arc-in var(--slow) ease-out both;
 }
 @keyframes arc-in {
-  from {
-    opacity: 0;
-    transform: scale(0.8);
-  }
+  from { stroke-dashoffset: 100; }
+  to { stroke-dashoffset: var(--risk-offset); }
 }
 .meter::-webkit-meter-bar {
   background: var(--surface);
@@ -409,6 +405,8 @@ dialog.sheet[open].closing {
   width: fit-content;
   align-items: center;
   gap: 0.35rem;
+  font-size: var(--text-xs);
+  line-height: var(--text-xs--line-height);
   padding: 0.2rem 0.55rem;
   border: 1px solid currentColor;
   border-radius: 999px;
@@ -468,7 +466,11 @@ dialog.sheet[open].closing {
   }
 }
 .risk-trend { display: block; width: 100%; }
-.risk-trend text { fill: var(--color-muted); font-size: 12px; }
+.trend-plot { display: grid; grid-template-columns: 2rem minmax(0, 1fr); }
+.trend-scale { position: relative; }
+.trend-scale span { position: absolute; right: 0; transform: translateY(-50%); }
+.trend-scale, .trend-dates { color: var(--color-muted); font-size: var(--text-xs); }
+.trend-dates { display: flex; justify-content: space-between; gap: 0.5rem; margin-inline-start: 2rem; }
 .trend-grid { stroke: var(--color-rule); }
 .trend-axis { stroke: var(--color-muted); fill: none; }
 .trend-line { stroke: var(--color-accent); stroke-width: 2; fill: none; }

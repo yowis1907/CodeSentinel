@@ -101,9 +101,9 @@ export function ScanPage() {
             className="mt-3 h-2 w-full max-w-md"
           />
           <p className="mt-2 font-mono text-sm">{s.progress}%</p>
-          <ol className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {["Queued", "Downloading", "Analyzing", "Finalizing"].map((label, i) => {
-              const step = s.status === "queued" ? 0 : s.progress < 60 ? 1 : s.progress < 95 ? 2 : 3;
+          <ol className="mt-4 grid grid-cols-2 gap-2">
+            {["Queued / preparing", "Analyzing"].map((label, i) => {
+              const step = s.status === "queued" || s.progress < 60 ? 0 : 1;
               return (
                 <li
                   key={label}
@@ -144,7 +144,7 @@ export function ScanPage() {
               }
             >
               {tab === "dependencies" ? (
-                <DependenciesView scanId={s.id} summary={s.coverage.dependencies} />
+                <DependenciesView scanId={s.id} />
               ) : tab === "ai" && s.ai_review ? (
                 <AiReviewView scanId={s.id} />
               ) : tab === "coverage" ? (

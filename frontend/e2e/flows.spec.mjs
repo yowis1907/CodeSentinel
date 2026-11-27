@@ -178,6 +178,14 @@ test("checks both themes, reduced motion, responsive layout and drawer focus", a
   await page.getByLabel("Public GitHub repository").fill("https://github.com/fixture/offline");
   await page.getByRole("button", { name: "Start scan" }).click();
   await expect(finding).toBeVisible({ timeout: 45_000 });
+  await page.getByLabel("Group findings").selectOption("file");
+  const groups = page.getByRole("region", { name: "Finding groups" });
+  const settings = groups.getByRole("button", { name: /src\/settings\.py/ });
+  await expect(settings).toBeVisible();
+  await accessible(page);
+  await settings.click();
+  await expect(finding).toBeVisible();
+  await expect(page).toHaveURL(/groupValue=src%2Fsettings\.py/);
   await page.emulateMedia({ reducedMotion: "reduce" });
   for (const theme of ["dark", "light"]) {
     await page.setViewportSize({ width: 1440, height: 900 });

@@ -1,7 +1,7 @@
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
 
-import type { Finding, FindingPage, Scan, User } from "../api/types";
+import type { Finding, FindingPage, Overview, Scan, User } from "../api/types";
 
 export const API = "http://localhost:3000/api/v1";
 
@@ -72,14 +72,29 @@ export function findingPage(items: Finding[] = [finding]): FindingPage {
   };
 }
 
+export function overview(scans: [Scan, ...Scan[]] = [scan()]): Overview {
+  const repository = scans[0].repository;
+  return {
+    scans: { total: 150, active: 0, by_status: { completed: 150 } },
+    repositories_total: 22,
+    repositories: [{
+      ...repository, scan_count: scans.length, last_scanned_at: (scans.at(-1) ?? scans[0]).created_at,
+      latest_scan: null,
+      risk_history: scans.map((scan) => ({ scan_id: scan.id, created_at: scan.created_at, risk: scan.risk.overall ?? 0 })),
+    }],
+    exposure: { open_findings: 27, by_severity: { high: 27 }, by_category: { security: 27 }, repositories_considered: 22 },
+  };
+}
+
 export const handlers = [
   http.get(`${API}/auth/me`, () => HttpResponse.json(user)),
+  http.get(`${API}/overview`, () => HttpResponse.json(overview())),
   http.get(`${API}/scans`, () => HttpResponse.json({ items: [scan()], total: 1, limit: 20, offset: 0 })),
   http.get(`${API}/scans/:id`, () => HttpResponse.json(scan())),
   http.get(`${API}/scans/:id/findings`, () => HttpResponse.json(findingPage())),
   http.get(`${API}/scans/:id/findings/:findingId/history`, () => HttpResponse.json([])),
   http.get(`${API}/scans/:id/dependencies`, () =>
-    HttpResponse.json({ items: [], total: 0, limit: 100, offset: 0 }),
+    HttpResponse.json({ items: [], total: 0, limit: 100, offset: 0, summary: { total: 0, vulnerable: 0, unpinned: 0, direct: 0 } }),
   ),
 ];
 

@@ -3,10 +3,10 @@ import { CountUp } from "./CountUp";
 import { ArrowDownUp } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { Retry, Skeleton } from "./ConsoleUI";
-import { Fragment, useEffect, useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
-import { type FindingQuery, useFindings } from "../api/hooks";
-import type { Finding, Severity } from "../api/types";
+import { type FindingQuery, useFindingGroups, useFindings } from "../api/hooks";
+import type { Finding, FindingGroupBy, FindingSort, Severity } from "../api/types";
 import { CATEGORY_LABEL, SEVERITY_ORDER } from "../lib/text";
 import { FindingSheet } from "./FindingSheet";
 import { Pagination } from "./Pagination";
@@ -36,24 +36,31 @@ function FilePath({ path, line }: { path: string; line?: number | null }) {
 
 export function FindingsView({ scanId }: { scanId: string }) {
   const [params, setParams] = useSearchParams();
-  const severity = params.getAll("severity");
-  const category = params.get("category") ?? "";
-  const tool = params.get("tool") ?? "";
+  const severities = params.getAll("severity");
+  const severity = SEVERITY_ORDER.filter((value) => severities.includes(value));
+  const category = CATEGORIES.find((value) => value === params.get("category")) ?? "";
+  const tool = TOOLS.find((value) => value === params.get("tool")) ?? "";
   const search = params.get("finding") ?? "";
   const status = params.get("findingStatus") ?? "";
-  const group = params.get("group") ?? "";
-  const sort = params.get("findingSort") ?? "severity";
-  const descending = params.get("direction") === "desc";
+  const rawGroup = params.get("group");
+  const group: FindingGroupBy | undefined = rawGroup === "file" || rawGroup === "rule" ||
+    rawGroup === "tool" || rawGroup === "category" ? rawGroup : undefined;
+  const groupValue = group ? params.get("groupValue") : null;
+  const rawSort = params.get("findingSort");
+  const sort: FindingSort = rawSort === "file" || rawSort === "title" || rawSort === "tool" || rawSort === "rule"
+    ? rawSort : "severity";
   function apply(key: string, values: string[]) {
     const next = new URLSearchParams(params);
     next.delete(key);
+    if (key !== "groupValue" && key !== "findingSort") next.delete("groupValue");
+    next.delete("direction");
     values.filter(Boolean).forEach((value) => next.append(key, value));
     setParams(next, { replace: true });
     setOffset(0);
   }
   const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState<Finding | null>(null);
-  const q = useDebounced(search.trim());
+  const q = useDebounced(search.trim().slice(0, 200));
   const ids = { search: useId(), category: useId(), tool: useId() };
 
   const filters: FindingQuery = {
@@ -61,38 +68,28 @@ export function FindingsView({ scanId }: { scanId: string }) {
     category: category ? [category] : [],
     tool: tool ? [tool] : [],
     q,
-    offset,
+    status: ["open", "resolved", "false_positive", "accepted_risk"].includes(status) ? status : undefined,
   };
-  const findings = useFindings(scanId, filters, true);
+  const groups = useFindingGroups(scanId, filters, group);
+  const activeGroup = groups.data?.items.find((item) => item.key === groupValue);
+  const selectedGroup = activeGroup?.key;
+  const rowFilters: FindingQuery = {
+    ...filters,
+    file: group === "file" ? selectedGroup : undefined,
+    rule: group === "rule" ? selectedGroup : undefined,
+    category: group === "category" && selectedGroup ? [selectedGroup] : filters.category,
+    tool: group === "tool" && selectedGroup ? [selectedGroup] : filters.tool,
+  };
+  const findings = useFindings(scanId, rowFilters, sort, offset, group && !activeGroup ? 1 : 50);
   const counts = findings.data?.counts.severity ?? {};
-  const rowEntrance = useRowEntrance(JSON.stringify([severity, category, tool, q, status, group, sort, descending, offset]), Boolean(findings.data?.total));
+  const rowEntrance = useRowEntrance(JSON.stringify([rowFilters, sort, offset]), Boolean(findings.data?.total));
 
   function toggleSeverity(s: Severity) {
     setOffset(0);
     apply("severity", severity.includes(s) ? severity.filter((x) => x !== s) : [...severity, s]);
   }
 
-  const rows = (findings.data?.items ?? []).filter((f) => !status || f.status === status);
-  const groupKey = (f: Finding | undefined) =>
-    group === "file" ? (f?.file_path ?? "") : group === "rule" ? (f?.rule_id ?? "") : "";
-  rows.sort(
-    (a, b) =>
-      groupKey(a).localeCompare(groupKey(b)) ||
-      (descending ? -1 : 1) *
-        (sort === "title"
-          ? a.title.localeCompare(b.title)
-          : sort === "file"
-            ? a.file_path.localeCompare(b.file_path)
-            : sort === "tool"
-              ? a.tool.localeCompare(b.tool)
-              : SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity)),
-  );
-  function setSort(key: string) {
-    const next = new URLSearchParams(params);
-    next.set("findingSort", key);
-    next.set("direction", key === sort && !descending ? "desc" : "asc");
-    setParams(next, { replace: true });
-  }
+  const rows = findings.data?.items ?? [];
 
   return (
     <div className="card">
@@ -194,68 +191,92 @@ export function FindingsView({ scanId }: { scanId: string }) {
         <select
           className="control"
           aria-label="Group findings"
-          value={group}
+          value={group ?? ""}
           onChange={(e) => apply("group", [e.target.value])}
         >
           <option value="">No grouping</option>
           <option value="file">Group by file</option>
           <option value="rule">Group by rule</option>
+          <option value="tool">Group by tool</option>
+          <option value="category">Group by category</option>
         </select>
         <span className="self-center text-xs text-muted">J / K to move between findings</span>
       </div>
-      <div className="mt-6" aria-live="polite" aria-busy={findings.isFetching}>
-        {findings.isPending && <Skeleton label="Loading findings" />}
-        {findings.isError && (
-          <Retry retry={() => void findings.refetch()}>Findings could not be loaded.</Retry>
-        )}
-        {findings.data && findings.data.total === 0 && (
-          <p className="text-muted">No findings match these filters.</p>
-        )}
-        {findings.data && findings.data.total > 0 && (
-          <>
-            <div className="data-wrap">
-              <table className="w-full border-collapse text-left text-sm">
-                <caption className="sr-only">Findings, most severe first</caption>
-                <thead className="border-b border-ink text-muted">
-                  <tr>
-                    {(
-                      [
-                        ["severity", "Severity"],
-                        ["title", "Finding"],
-                        ["file", "Location"],
-                        ["tool", "Source"],
-                      ] as const
-                    ).map(([key, label]) => (
-                      <th
-                        key={key}
-                        scope="col"
-                        aria-sort={
-                          sort === key && !group ? (descending ? "descending" : "ascending") : undefined
-                        }
-                      >
-                        <button
-                          type="button"
-                          className="inline-flex items-center gap-2"
-                          onClick={() => setSort(key)}
+      {group && (
+        <section aria-label="Finding groups" className="mt-6" aria-busy={groups.isFetching}>
+          {groups.isPending && <Skeleton label="Loading finding groups" />}
+          {groups.isError && <Retry retry={() => void groups.refetch()}>Finding groups could not be loaded.</Retry>}
+          {groups.data && (
+            <>
+              {groups.data.total === 0 && <p className="text-muted">No groups match these filters.</p>}
+              {groups.data.total > groups.data.items.length && (
+                <p className="mb-2 text-sm text-muted">Showing {groups.data.items.length} of {groups.data.total} groups. Narrow the filters to see other groups.</p>
+              )}
+              <ul className="grid gap-2">
+                {groups.data.items.map((item) => (
+                  <li key={item.key}>
+                    <button type="button" aria-pressed={selectedGroup === item.key}
+                      className="control max-w-full flex-wrap justify-start break-words aria-pressed:border-accent aria-pressed:bg-accent-soft"
+                      onClick={() => apply("groupValue", selectedGroup === item.key ? [] : [item.key])}>
+                      {group === "file" ? <FilePath path={item.key} /> :
+                        <span>{group === "category" ? CATEGORY_LABEL[item.key] ?? item.key : item.key}</span>}
+                      <SeverityBadge severity={item.max_severity} />
+                      <span>{item.count} {item.count === 1 ? "finding" : "findings"}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
+      )}
+      {(!group || activeGroup) && (
+        <div className="mt-6" aria-live="polite" aria-busy={findings.isFetching}>
+          {activeGroup && <h3 className="mb-2 text-sm font-semibold">Findings in selected group</h3>}
+          {findings.isPending && <Skeleton label="Loading findings" />}
+          {findings.isError && (
+            <Retry retry={() => void findings.refetch()}>Findings could not be loaded.</Retry>
+          )}
+          {findings.data && findings.data.total === 0 && (
+            <p className="text-muted">No findings match these filters.</p>
+          )}
+          {findings.data && findings.data.total > 0 && (
+            <>
+              <div className="data-wrap">
+                <table className="w-full border-collapse text-left text-sm">
+                  <caption className="sr-only">Findings</caption>
+                  <thead className="border-b border-ink text-muted">
+                    <tr>
+                      {(
+                        [
+                          ["severity", "Severity"],
+                          ["title", "Finding"],
+                          ["file", "Location"],
+                          ["tool", "Source"],
+                        ] as const
+                      ).map(([key, label]) => (
+                        <th
+                          key={key}
+                          scope="col"
+                          aria-sort={
+                            sort === key ? (key === "severity" ? "descending" : "ascending") : undefined
+                          }
                         >
-                          {label}
-                          <ArrowDownUp size={13} aria-hidden="true" />
-                        </button>
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody ref={rowEntrance}>
-                  {rows.map((f, index) => (
-                    <Fragment key={f.id}>
-                      {group && (index === 0 || groupKey(rows[index - 1]) !== groupKey(f)) && (
-                        <tr>
-                          <th colSpan={4} className="bg-sheet font-mono text-xs">
-                            {group === "file" ? <FilePath path={groupKey(f)} /> : groupKey(f)}
-                          </th>
-                        </tr>
-                      )}
-                      <tr className="border-b border-rule align-top">
+                          <button
+                            type="button"
+                            className="inline-flex items-center gap-2"
+                            onClick={() => apply("findingSort", [key])}
+                          >
+                            {label}
+                            <ArrowDownUp size={13} aria-hidden="true" />
+                          </button>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody ref={rowEntrance}>
+                    {rows.map((f, index) => (
+                      <tr key={f.id} className="border-b border-rule align-top">
                         <td className="py-3 pr-4">
                           <SeverityBadge severity={f.severity} />
                         </td>
@@ -298,28 +319,20 @@ export function FindingsView({ scanId }: { scanId: string }) {
                           )}
                         </td>
                       </tr>
-                    </Fragment>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {(status || group || sort !== "severity" || descending) && (
-              <p className="py-3 text-xs text-muted">
-                Status, grouping and sorting apply to the current page.
-              </p>
-            )}
-            {!rows.length && (
-              <p className="py-3 text-muted">No findings match these filters on this page.</p>
-            )}
-            <Pagination
-              total={findings.data.total}
-              limit={findings.data.limit}
-              offset={offset}
-              onChange={setOffset}
-            />
-          </>
-        )}
-      </div>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <Pagination
+                total={findings.data.total}
+                limit={findings.data.limit}
+                offset={offset}
+                onChange={setOffset}
+              />
+            </>
+          )}
+        </div>
+      )}
 
       <FindingSheet
         scanId={scanId}
