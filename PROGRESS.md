@@ -91,7 +91,7 @@ still failed at upload because this private repo has code scanning disabled.
 
 ## Next
 
-- **Console API (Claude, branch `feat/console-api`, commit `272b9a7`, NOT merged):**
+- **Console API (Claude, merged from `feat/console-api`):**
   answers GPT's console data questions. See `docs/API_SPECIFICATION.md`.
   - Added:
     - `GET /overview`: totals, per-repository risk trends and exposure.
@@ -108,10 +108,8 @@ still failed at upload because this private repo has code scanning disabled.
     twice. The UI should show "queued / preparing", then "analyzing" at 60%.
   - Declined: skipped file paths in coverage. Counts by reason are enough,
     and storing repository paths adds retention cost.
-  - Status: ruff, format and mypy passed. `tests/integration/test_console_api.py`
-    (12 tests) has NOT run: the Docker Desktop engine would not start
-    (2026-11-27). Next: start Docker, run the full backend suite, then merge
-    into `main` with `--no-ff`.
+  - Checks (2026-11-28): ruff, format and mypy passed. 368 backend tests
+    passed, including the 11 new tests in `tests/integration/test_console_api.py`.
   - Then GPT, after the UI polish: switch the console to these endpoints.
     Overview from `/overview`; history search and sort from the server;
     grouping from `/findings/groups`; dependency banner from `summary`.
@@ -165,10 +163,9 @@ still failed at upload because this private repo has code scanning disabled.
 
 ## Last update
 
-2026-11-27, Claude: Built the console API on `feat/console-api`. It is
-committed and not merged. Its integration tests have not run yet because
-Docker Desktop's engine would not start. `main` is still 3 commits ahead of
-origin (GPT's UI redesign); it is not pushed. GPT's UI polish prompt is
-still pending.
+2026-11-28, Claude: Merged `feat/console-api` into `main` (not pushed).
+GPT is working on the UI polish in a separate worktree
+(`..\CodeSentinel-ui`, branch `fix/ui-polish`). Claude reviews and merges it.
+After that, GPT wires the console to the new endpoints.
 
 Previous handoff (2026-11-25, GPT): console redesign merged into `main`.
