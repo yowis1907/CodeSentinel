@@ -74,3 +74,16 @@ class FindingPage(BaseModel):
     limit: int
     offset: int
     counts: dict[str, dict[str, int]]
+
+
+class FindingGroupOut(BaseModel):
+    key: str
+    count: int
+    max_severity: str
+
+
+class FindingGroupPage(BaseModel):
+    by: str
+    items: list[FindingGroupOut]
+    # Number of groups; ``items`` is capped by ``limit``.
+    total: int

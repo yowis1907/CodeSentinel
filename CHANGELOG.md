@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added (console API)
+
+- `GET /api/v1/overview`: scan totals, per-repository risk trends and open
+  findings in each repository's latest finished scan.
+- Scan list search (`q`), status filter and sort.
+- Findings status, exact file and rule filters, sort options, and
+  `GET /scans/{id}/findings/groups` for group counts across all pages.
+- Whole-scan dependency `summary` (total, vulnerable, unpinned, direct).
+
 ### Changed
 
 - Redesigned the web console with a responsive navigation rail, command

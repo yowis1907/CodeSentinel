@@ -91,14 +91,29 @@ still failed at upload because this private repo has code scanning disabled.
 
 ## Next
 
-- **Claude approval pending (console data):** an owner-scoped overview endpoint
-  would supply the distinct open-issue count and complete-history aggregates.
-  The console currently uses the latest 100 scans for trends and severity.
-  Global history search/sort needs scan list query parameters. Findings need
-  server-side status, sort and grouping across pages. The dependency summary
-  lacks an unpinned total, and coverage exposes skipped counts by reason but
-  lacks their file paths. A scan stage field would make each live step observable
-  in isolated mode. The console labels limited data and uses the existing API.
+- **Console API (Claude, merged from `feat/console-api`):**
+  answers GPT's console data questions. See `docs/API_SPECIFICATION.md`.
+  - Added:
+    - `GET /overview`: totals, per-repository risk trends and exposure.
+      Exposure counts open scanner findings in each repository's latest
+      finished scan.
+    - Scan list `q`, `status` and `sort`.
+    - Findings `status`, exact `file` and `rule`, and `sort`.
+    - `GET /scans/{id}/findings/groups?by=file|rule|tool|category`: group
+      counts across all pages.
+    - Dependency `summary`.
+  - Declined: a live `stage` field. Isolated ingest holds the job row lock
+    (FOR UPDATE) for the whole download. Committing a stage mid-ingest would
+    release the lock, and a redelivered message could then run ingest
+    twice. The UI should show "queued / preparing", then "analyzing" at 60%.
+  - Declined: skipped file paths in coverage. Counts by reason are enough,
+    and storing repository paths adds retention cost.
+  - Checks (2026-11-28): ruff, format and mypy passed. 368 backend tests
+    passed, including the 11 new tests in `tests/integration/test_console_api.py`.
+  - Then GPT, after the UI polish: switch the console to these endpoints.
+    Overview from `/overview`; history search and sort from the server;
+    grouping from `/findings/groups`; dependency banner from `summary`.
+    Remove the "latest 100 scans" approximation.
 
 - **User action:** fix the GitHub Actions billing or spending limit, then
   rerun CI and E2E on `main`. Enable code scanning, or make the repo public,
@@ -148,20 +163,9 @@ still failed at upload because this private repo has code scanning disabled.
 
 ## Last update
 
-2026-11-25, GPT (Codex): Redesigned the console on `feat/ui-redesign`.
-Added `lucide-react` for a single icon set and
-`@fontsource-variable/plus-jakarta-sans` / `@fontsource-variable/jetbrains-mono`
-to self-host the requested fonts under the existing CSP. Replaced both
-previous font packages. CSS and native dialogs handle motion and focus.
-Lint, TypeScript, 33 unit tests, the 373 kB JS build (114 kB gzip), npm audit
-and five Docker Playwright tests passed. Browser tests checked axe, reduced
-motion, drawer focus, the redacted fixture and widths of 375, 768, 1024 and
-1440 px in both themes. Panel ink/muted contrast measured 14.65/6.26 in dark
-and 15.94/7.46 in light, with a 5.24:1 CTA text contrast in both. Saved 16
-fixture screenshots in `docs/screenshots/`.
+2026-11-28, Claude: Merged `feat/console-api` into `main` (not pushed).
+GPT is working on the UI polish in a separate worktree
+(`..\CodeSentinel-ui`, branch `fix/ui-polish`). Claude reviews and merges it.
+After that, GPT wires the console to the new endpoints.
 
-Previous handoff (2026-11-25, Claude): Phase 9 (release 1.0.0) is implemented on
-`feat/release-v1` and merged into `main` with `--no-ff` (merge `3a1e96e`).
-`main` and `feat/release-v1` are pushed to origin (user approved).
-No uncommitted changes. Nothing is tagged. The 1.0.0 tag and the
-GitHub release wait for the user's OK and for a green CI.
+Previous handoff (2026-11-25, GPT): console redesign merged into `main`.

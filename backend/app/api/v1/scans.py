@@ -3,7 +3,7 @@ import uuid
 from enum import StrEnum
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
 
 from app.analyzers.licenses import LicenseCategory
@@ -18,14 +18,18 @@ from app.api.deps import (
     enforce_rate_limit,
 )
 from app.models.ai_review import AiReview
+from app.models.scan_job import ScanStatus
 from app.reporting.json_report import build_json_report
 from app.reporting.sarif import build_sarif
 from app.repositories import dependencies as dependency_repo
 from app.repositories import findings as finding_repo
 from app.repositories import scans as scan_repo
-from app.repositories.findings import FindingFilter
-from app.schemas.dependencies import DependencyOut, DependencyPage
+from app.repositories.findings import FindingFilter, FindingGroupBy, FindingSort
+from app.repositories.scans import ScanSort
+from app.schemas.dependencies import DependencyOut, DependencyPage, DependencySummaryOut
 from app.schemas.findings import (
+    FindingGroupOut,
+    FindingGroupPage,
     FindingOut,
     FindingPage,
     FindingStatusHistoryOut,
@@ -98,10 +102,21 @@ def create_scan(
 def list_scans(
     auth: AuthDep,
     db: DbDep,
+    q: Annotated[str | None, Query(min_length=1, max_length=140)] = None,
+    status: Annotated[list[ScanStatus] | None, Query()] = None,
+    sort: ScanSort = ScanSort.NEWEST,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=10_000)] = 0,
 ) -> ScanPage:
-    jobs, total = scan_repo.list_for_user(db, user_id=auth.user.id, limit=limit, offset=offset)
+    jobs, total = scan_repo.list_for_user(
+        db,
+        user_id=auth.user.id,
+        limit=limit,
+        offset=offset,
+        query=q,
+        statuses=[s.value for s in status or []],
+        sort=sort,
+    )
     return ScanPage(
         items=[ScanOut.from_job(j) for j in jobs], total=total, limit=limit, offset=offset
     )
@@ -115,28 +130,49 @@ def get_scan(scan_id: uuid.UUID, auth: AuthDep, db: DbDep) -> ScanOut:
     return ScanOut.from_job(job)
 
 
+class IssueStatus(StrEnum):
+    OPEN = "open"
+    RESOLVED = "resolved"
+    FALSE_POSITIVE = "false_positive"
+    ACCEPTED_RISK = "accepted_risk"
+
+
+def _finding_filter(
+    severity: Annotated[list[Severity] | None, Query()] = None,
+    category: Annotated[list[Category] | None, Query()] = None,
+    tool: Annotated[list[ToolName] | None, Query()] = None,
+    status: Annotated[list[IssueStatus] | None, Query()] = None,
+    file: Annotated[str | None, Query(min_length=1, max_length=1000)] = None,
+    rule: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
+    q: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
+) -> FindingFilter:
+    return FindingFilter(
+        severities=[s.value for s in severity or []],
+        categories=[c.value for c in category or []],
+        tools=[t.value for t in tool or []],
+        statuses=[s.value for s in status or []],
+        file_path=file,
+        rule_id=rule,
+        query=q,
+    )
+
+
+FindingFilterDep = Annotated[FindingFilter, Depends(_finding_filter)]
+
+
 @router.get("/{scan_id}/findings")
 def list_findings(
     scan_id: uuid.UUID,
     auth: AuthDep,
     db: DbDep,
-    severity: Annotated[list[Severity] | None, Query()] = None,
-    category: Annotated[list[Category] | None, Query()] = None,
-    tool: Annotated[list[ToolName] | None, Query()] = None,
-    q: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
+    flt: FindingFilterDep,
+    sort: FindingSort = FindingSort.SEVERITY,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
 ) -> FindingPage:
-    if scan_repo.get_for_user(db, user_id=auth.user.id, job_id=scan_id) is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
-    flt = FindingFilter(
-        severities=[s.value for s in severity or []],
-        categories=[c.value for c in category or []],
-        tools=[t.value for t in tool or []],
-        query=q,
-    )
+    _require_scan(db, auth, scan_id)
     rows, total = finding_repo.list_for_scan(
-        db, user_id=auth.user.id, scan_id=scan_id, flt=flt, limit=limit, offset=offset
+        db, user_id=auth.user.id, scan_id=scan_id, flt=flt, limit=limit, offset=offset, sort=sort
     )
     return FindingPage(
         items=[FindingOut.from_row(f, s) for f, s in rows],
@@ -144,6 +180,29 @@ def list_findings(
         limit=limit,
         offset=offset,
         counts=finding_repo.facet_counts(db, scan_id=scan_id),
+    )
+
+
+@router.get("/{scan_id}/findings/groups")
+def group_findings(
+    scan_id: uuid.UUID,
+    auth: AuthDep,
+    db: DbDep,
+    flt: FindingFilterDep,
+    by: FindingGroupBy,
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+) -> FindingGroupPage:
+    """Group counts across all matching findings, so grouping does not depend on paging."""
+    _require_scan(db, auth, scan_id)
+    groups, total = finding_repo.group_for_scan(
+        db, user_id=auth.user.id, scan_id=scan_id, flt=flt, by=by, limit=limit
+    )
+    return FindingGroupPage(
+        by=by.value,
+        items=[
+            FindingGroupOut(key=g.key, count=g.count, max_severity=g.max_severity) for g in groups
+        ],
+        total=total,
     )
 
 
@@ -228,8 +287,10 @@ def list_dependencies(
         db, scan_id=scan_id, flt=flt, limit=limit, offset=offset
     )
     vulns = dependency_repo.vulnerabilities_for(db, [d.id for d in deps])
+    summary = dependency_repo.summary_for_scan(db, scan_id=scan_id)
     return DependencyPage(
         items=[DependencyOut.build(d, vulns.get(d.id, [])) for d in deps],
+        summary=DependencySummaryOut(**vars(summary)),
         total=total,
         limit=limit,
         offset=offset,

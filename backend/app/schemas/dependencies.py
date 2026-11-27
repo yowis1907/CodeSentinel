@@ -62,8 +62,18 @@ class DependencyOut(BaseModel):
         )
 
 
+class DependencySummaryOut(BaseModel):
+    """Totals for the whole scan, independent of filters."""
+
+    total: int
+    vulnerable: int
+    unpinned: int
+    direct: int
+
+
 class DependencyPage(BaseModel):
     items: list[DependencyOut]
+    summary: DependencySummaryOut
     total: int
     limit: int
     offset: int
