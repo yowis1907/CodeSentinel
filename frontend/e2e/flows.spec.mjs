@@ -9,7 +9,7 @@ import { expect, test } from "@playwright/test";
 const fixtureToken = "ghp_" + "Zx9Qw3Er7Ty1Ui5Op2As6Df8Gh4Jk0Lm3Nb7V";
 const password = "fixture-password-only";
 const root = fileURLToPath(new URL("../../", import.meta.url));
-const compose = ["compose", "-f", "docker-compose.yml", "-f", "docker-compose.e2e.yml"];
+const compose = ["compose", ...(process.env.COMPOSE_PROJECT_NAME ? ["-p", process.env.COMPOSE_PROJECT_NAME] : []), "-f", "docker-compose.yml", "-f", "docker-compose.e2e.yml"];
 
 function docker(args, input) {
   return execFileSync("docker", [...compose, ...args], {
@@ -79,7 +79,7 @@ test("scans, reviews, exports and enforces ownership without leaking the fixture
   await register(page);
   await page.getByLabel("Public GitHub repository").fill("https://github.com/fixture/offline");
   await page.getByRole("button", { name: "Start scan" }).click();
-  await expect(page.getByRole("progressbar", { name: "Scan progress" })).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Scan progress" })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("Downloads", { exact: true })).toBeVisible({ timeout: 45_000 });
   await page.getByText("Downloads", { exact: true }).click();
   await expect(page.getByRole("link", { name: "Download SBOM" })).toBeVisible();
@@ -166,7 +166,7 @@ test("nginx sets security headers on HTML, API errors and oversized responses", 
   }
 });
 
-test("checks both themes, reduced motion, responsive layout and drawer focus", async ({ page }) => {
+test("checks both themes, reduced motion, responsive layout and drawer focus", async ({ page, browser }, testInfo) => {
   test.setTimeout(150_000);
   await register(page);
   await page.getByLabel("Public GitHub repository").fill("https://github.com/fixture/offline");
@@ -174,6 +174,10 @@ test("checks both themes, reduced motion, responsive layout and drawer focus", a
   const finding = page.getByRole("button", { name: /possible secret/i }).first();
   await expect(finding).toBeVisible({ timeout: 45_000 });
   const scanPath = new URL(page.url()).pathname;
+  await page.goto("/scans");
+  await page.getByLabel("Public GitHub repository").fill("https://github.com/fixture/offline");
+  await page.getByRole("button", { name: "Start scan" }).click();
+  await expect(finding).toBeVisible({ timeout: 45_000 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   for (const theme of ["dark", "light"]) {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -182,7 +186,14 @@ test("checks both themes, reduced motion, responsive layout and drawer focus", a
       await page.goto(path);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      if (path === "/") await expect(page.getByText("Total scans")).toBeVisible();
+      if (path === "/") {
+        const trend = page.getByRole("group", { name: "Risk trend over 2 scans" });
+        await expect(trend).toBeVisible();
+        const point = trend.getByRole("link").first();
+        await point.focus();
+        await expect(page.getByRole("tooltip")).toBeVisible();
+        await point.blur();
+      }
       if (path === scanPath) await expect(finding).toBeVisible();
       if (name === "dependencies") await expect(page.getByText("Total packages")).toBeVisible();
       for (const width of [375, 768, 1024, 1440]) {
@@ -226,6 +237,13 @@ test("checks both themes, reduced motion, responsive layout and drawer focus", a
       const inside = await drawer.evaluate((el) => el.contains(document.activeElement) || document.activeElement === document.body);
       expect(inside).toBe(true);
     }
+    const save = drawer.getByRole("button", { name: "Save status" });
+    await save.focus();
+    await expect(save).toBeFocused();
+    expect(await save.evaluate((button) => {
+      const scroller = button.closest(".overflow-y-auto");
+      return scroller.getBoundingClientRect().bottom - button.getBoundingClientRect().bottom;
+    })).toBeGreaterThanOrEqual(5);
     if (process.env.E2E_SCREENSHOTS) {
       await page.screenshot({ path: join(root, "docs", "screenshots", "finding-" + theme + ".png"), animations: "disabled" });
     }
@@ -233,4 +251,48 @@ test("checks both themes, reduced motion, responsive layout and drawer focus", a
     await expect(drawer).toBeHidden();
     await expect(finding).toBeFocused();
   }
+  if (process.env.E2E_SCREENSHOTS) {
+    const context = await browser.newContext({
+      baseURL: new URL(page.url()).origin,
+      storageState: await page.context().storageState(),
+      viewport: { width: 1440, height: 900 },
+      reducedMotion: "no-preference",
+      recordVideo: { dir: testInfo.outputPath("motion"), size: { width: 1280, height: 800 } },
+    });
+    const demo = await context.newPage();
+    const video = demo.video();
+    try {
+      await demo.goto("/");
+      const card = demo.getByRole("link", { name: /latest risk/i });
+      await card.hover();
+      await demo.waitForTimeout(600);
+      await card.click();
+      const coverage = demo.getByRole("tab", { name: "Coverage" });
+      await expect(coverage).toBeVisible();
+      await demo.evaluate(() => {
+        const panel = document.querySelector("[role=tabpanel]");
+        const start = document.startViewTransition.bind(document);
+        document.startViewTransition = (update) => {
+          const before = panel.getAttribute("aria-labelledby");
+          const transition = start(update);
+          window.coverageCrossfade = transition.ready.then(() => ({
+            changed: panel.getAttribute("aria-labelledby") !== before,
+            running: document.getAnimations().some((animation) =>
+              animation.effect?.pseudoElement === "::view-transition-old(scan-results)"),
+          }));
+          return transition;
+        };
+      });
+      await coverage.click();
+      await expect(coverage).toHaveAttribute("aria-selected", "true");
+      await expect.poll(() => demo.evaluate(() => window.coverageCrossfade)).toEqual({ changed: true, running: true });
+      await demo.waitForTimeout(450);
+      await demo.getByRole("tab", { name: /findings/i }).click();
+      await demo.waitForTimeout(600);
+    } finally {
+      await context.close();
+    }
+    await video.saveAs(join(root, "docs", "screenshots", "console-motion.webm"));
+  }
+
 });

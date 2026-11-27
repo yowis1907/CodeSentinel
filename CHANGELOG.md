@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Polished console motion and reduced-motion support, added an accessible risk
+  trend, and improved scan badges and finding paths.
+
 - Redesigned the web console with a responsive navigation rail, command
   palette, overview, accessible theme controls, live scan stages and an
   interactive finding review workflow.

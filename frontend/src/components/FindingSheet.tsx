@@ -106,7 +106,7 @@ export function FindingSheet({
             </button>
           </div>
 
-          <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5 text-sm">
+          <div className="flex-1 space-y-6 overflow-y-auto scroll-pb-5 px-6 pt-5 pb-10 text-sm">
             {finding.source === "ai" && (
               <p className="border-l-4 border-accent bg-accent-soft px-3 py-2">
                 AI suggestion. Not reported by a scanner and not verified; confirm it before acting. It does
@@ -288,7 +288,7 @@ function StatusForm({
             className="block w-full rounded border border-rule bg-panel p-2"
           />
         </label>
-        <button type="submit" className="rounded border border-rule px-3 py-1">
+        <button type="submit" className="scroll-mb-2 rounded border border-rule px-3 py-1">
           Save status
         </button>
       </fieldset>

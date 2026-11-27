@@ -1,33 +1,11 @@
-import { useEffect, useState } from "react";
+import { CountUp } from "./CountUp";
 import { SeverityBadge } from "./SeverityBadge";
 import type { Scan } from "../api/types";
 import { ASSESSMENT, SEVERITY_ORDER } from "../lib/text";
 
 export function RiskNumber({ value }: { value: number | null }) {
   if (value === null) return <span className="text-muted">—</span>;
-  return <span className="tabular-nums">{value.toFixed(1)}</span>;
-}
-
-function CountUp({ value }: { value: number }) {
-  const [progress, setProgress] = useState(1);
-  useEffect(() => {
-    if (!window.matchMedia?.("(prefers-reduced-motion: no-preference)").matches) return;
-    let frame: number;
-    const start = performance.now();
-    function tick(now: number) {
-      const next = Math.min(1, (now - start) / 400);
-      setProgress(next);
-      if (next < 1) frame = requestAnimationFrame(tick);
-    }
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [value]);
-  return (
-    <>
-      <span className="sr-only">{value.toFixed(1)}</span>
-      <span aria-hidden="true">{(value * progress).toFixed(1)}</span>
-    </>
-  );
+  return <span className="tabular-nums"><CountUp value={value} decimals={1} /></span>;
 }
 
 const CATEGORIES: { key: keyof Scan["risk"]; label: string }[] = [
@@ -59,7 +37,7 @@ export function Verdict({ scan }: { scan: Scan }) {
   return (
     <section aria-labelledby="verdict" className="card motion-in grid gap-6 xl:grid-cols-[1fr_1fr]">
       <div>
-        <h2 id="verdict" className="text-3xl font-semibold tracking-tight">
+        <h2 id="verdict" className="text-3xl font-semibold tracking-[-0.02em]">
           {copy.headline}
         </h2>
         {counted.length > 0 && (
@@ -67,7 +45,7 @@ export function Verdict({ scan }: { scan: Scan }) {
             {counted.map((severity) => (
               <li key={severity} className="flex items-center gap-1">
                 <SeverityBadge severity={severity} />
-                <span className="font-mono text-xs">{bySeverity[severity]}</span>
+                <span className="font-mono text-xs"><CountUp value={bySeverity[severity] ?? 0} /></span>
               </li>
             ))}
           </ul>
@@ -107,7 +85,7 @@ export function Verdict({ scan }: { scan: Scan }) {
             <span className="text-sm text-muted">Risk score</span>
             <span>
               <span className="text-3xl font-semibold tabular-nums">
-                <CountUp value={risk.overall} />
+                <CountUp value={risk.overall} decimals={1} />
               </span>
               <span className="text-sm text-muted"> / 100</span>
             </span>
@@ -122,7 +100,7 @@ export function Verdict({ scan }: { scan: Scan }) {
                 <dd className="h-2 bg-rule" aria-hidden="true">
                   <div className={`bar-fill h-2 rounded ${band(value)}`} style={{ width: `${value}%` }} />
                 </dd>
-                <dd className="text-right tabular-nums">{value.toFixed(0)}</dd>
+                <dd className="text-right tabular-nums"><CountUp value={value} /></dd>
               </div>
             );
           })}

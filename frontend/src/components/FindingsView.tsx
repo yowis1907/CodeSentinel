@@ -1,3 +1,5 @@
+import { useRowEntrance } from "./useRowEntrance";
+import { CountUp } from "./CountUp";
 import { ArrowDownUp } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { Retry, Skeleton } from "./ConsoleUI";
@@ -20,6 +22,16 @@ export function useDebounced<T>(value: T, ms = 300): T {
     return () => clearTimeout(id);
   }, [value, ms]);
   return debounced;
+}
+
+function FilePath({ path, line }: { path: string; line?: number | null }) {
+  const suffix = line ? ":" + line : "";
+  return (
+    <span className="file-location" role="group" title={path + suffix} aria-label={path + suffix}>
+      <span className="file-path" dir="rtl" aria-hidden="true"><bdi dir="ltr">{path}</bdi></span>
+      {suffix && <span aria-hidden="true">{suffix}</span>}
+    </span>
+  );
 }
 
 export function FindingsView({ scanId }: { scanId: string }) {
@@ -53,6 +65,7 @@ export function FindingsView({ scanId }: { scanId: string }) {
   };
   const findings = useFindings(scanId, filters, true);
   const counts = findings.data?.counts.severity ?? {};
+  const rowEntrance = useRowEntrance(JSON.stringify([severity, category, tool, q, status, group, sort, descending, offset]), Boolean(findings.data?.total));
 
   function toggleSeverity(s: Severity) {
     setOffset(0);
@@ -98,7 +111,7 @@ export function FindingsView({ scanId }: { scanId: string }) {
                   className={`rounded border px-2.5 py-1 text-sm ${on ? "border-accent bg-accent-soft text-ink" : "border-rule bg-panel hover:border-ink"}`}
                 >
                   <SeverityBadge severity={s} />{" "}
-                  <span className="tabular-nums opacity-75">{counts[s] ?? 0}</span>
+                  <span className="tabular-nums opacity-75"><CountUp value={counts[s] ?? 0} /></span>
                 </button>
               );
             })}
@@ -232,13 +245,13 @@ export function FindingsView({ scanId }: { scanId: string }) {
                     ))}
                   </tr>
                 </thead>
-                <tbody>
+                <tbody ref={rowEntrance}>
                   {rows.map((f, index) => (
                     <Fragment key={f.id}>
                       {group && (index === 0 || groupKey(rows[index - 1]) !== groupKey(f)) && (
                         <tr>
-                          <th colSpan={4} className="bg-sheet break-all font-mono text-xs">
-                            {groupKey(f)}
+                          <th colSpan={4} className="bg-sheet font-mono text-xs">
+                            {group === "file" ? <FilePath path={groupKey(f)} /> : groupKey(f)}
                           </th>
                         </tr>
                       )}
@@ -272,9 +285,8 @@ export function FindingsView({ scanId }: { scanId: string }) {
                             {f.status !== "open" && `, marked ${f.status.replace("_", " ")}`}
                           </p>
                         </td>
-                        <td className="py-3 pr-4 font-mono text-xs break-all">
-                          {f.file_path}
-                          {f.line_start ? `:${f.line_start}` : ""}
+                        <td className="py-3 pr-4 font-mono text-xs">
+                          <FilePath path={f.file_path} line={f.line_start} />
                         </td>
                         <td className="py-3">
                           {f.source === "ai" ? (

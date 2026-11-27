@@ -1,9 +1,10 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { render, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+import { CountUp } from "../components/CountUp";
 import { renderApp } from "./render";
-import { API, finding, findingPage, server } from "./server";
+import { API, finding, findingPage, scan, server } from "./server";
 
 afterEach(() => localStorage.removeItem("cs-theme"));
 
@@ -54,4 +55,47 @@ it("sorts findings, updates the URL, and opens the next row with J then Enter", 
   await userEvent.selectOptions(screen.getByLabelText("Finding status"), "open");
   await waitFor(() => expect(screen.queryByRole("button", { name: second.title })).not.toBeInTheDocument());
   expect(screen.getByTestId("location")).toHaveTextContent("findingStatus=open");
+});
+
+it("shows the final number immediately with reduced motion", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const frame = vi.spyOn(window, "requestAnimationFrame");
+  try {
+    const view = render(<CountUp value={21.7} decimals={1} />);
+    expect(screen.getByText("21.7")).toBeVisible();
+    expect(frame).not.toHaveBeenCalled();
+    view.unmount();
+  } finally {
+    frame.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("explains why the risk trend is empty after one scored scan", async () => {
+  renderApp("/");
+  expect(await screen.findByText(/at least two scans with risk scores/i)).toBeVisible();
+  expect(screen.queryByRole("group", { name: /risk trend over/i })).not.toBeInTheDocument();
+});
+
+it("plots two scores and exposes the summary and keyboard tooltip", async () => {
+  const first = scan();
+  const second = scan({ id: "s2", created_at: "2026-11-25T10:00:00Z", risk: { ...first.risk, overall: 42 } });
+  server.use(http.get(API + "/scans", () => HttpResponse.json({ items: [second, first], total: 2, limit: 100, offset: 0 })));
+  renderApp("/");
+  const chart = await screen.findByRole("group", { name: "Risk trend over 2 scans" });
+  expect(chart).toHaveAccessibleDescription(/21\.7 out of 100.*42\.0 out of 100/);
+  const point = screen.getByRole("link", { name: /risk 21\.7/i });
+  expect(point).toHaveAttribute("href", "/scans/s1");
+  fireEvent.focus(point);
+  expect(screen.getByRole("tooltip")).toHaveTextContent("Risk 21.7 out of 100");
+});
+
+it("keeps the full finding path and line accessible in grouped rows", async () => {
+  const path = "src/packages/internal/services/repositories/archive/very_long_module.py";
+  server.use(http.get(API + "/scans/s1/findings", () => HttpResponse.json(findingPage([{ ...finding, file_path: path }]))));
+  renderApp("/scans/s1?group=file");
+  expect(await screen.findByRole("group", { name: path })).toHaveAttribute("title", path);
+  const location = screen.getByRole("group", { name: path + ":7" });
+  expect(location).toHaveAttribute("title", path + ":7");
+  expect(location).toHaveClass("file-location");
 });

@@ -1,3 +1,4 @@
+import { ScanStatusBadge } from "../components/ScanStatusBadge";
 import { Download, GitCommitHorizontal } from "lucide-react";
 import { Retry, Skeleton } from "../components/ConsoleUI";
 import { useParams, useSearchParams } from "react-router";
@@ -10,7 +11,7 @@ import { DependenciesView } from "../components/DependenciesView";
 import { FindingsView } from "../components/FindingsView";
 import { Tabs } from "../components/Tabs";
 import { Verdict } from "../components/Verdict";
-import { STATUS_LABEL, describeError, formatDate, shortSha } from "../lib/text";
+import { describeError, formatDate, shortSha } from "../lib/text";
 
 export function ScanPage() {
   const { scanId = "" } = useParams();
@@ -89,9 +90,10 @@ export function ScanPage() {
         )}
       </header>
 
+      {!running && <ScanStatusBadge status={s.status} />}
       {running && (
         <section aria-live="polite" className="card">
-          <p className="text-lg font-medium">{STATUS_LABEL[s.status]}…</p>
+          <ScanStatusBadge status={s.status} />
           <progress
             max={100}
             value={s.progress}
