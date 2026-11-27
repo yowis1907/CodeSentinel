@@ -440,6 +440,11 @@ repository.
   completed or partial scan. It excludes older scans, AI observations, and
   issues marked resolved, false positive or accepted risk.
 
+The console uses the overview defaults for the chart selector and keeps the
+recent activity list as a separate five-item scan query. The repository and
+history limits apply to trend charts. Scan totals and exposure cover the
+full account.
+
 ## Example (curl)
 
 ```bash

@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { CountUp } from "./CountUp";
 import { SeverityBadge } from "./SeverityBadge";
 import type { Scan } from "../api/types";
@@ -77,7 +78,9 @@ export function Verdict({ scan }: { scan: Scan }) {
                 stroke="var(--color-accent)"
                 strokeWidth="3"
                 pathLength="100"
-                strokeDasharray={risk.overall + " 100"}
+                strokeDasharray="100"
+                strokeDashoffset={100 - risk.overall}
+                style={{ "--risk-offset": 100 - risk.overall } as CSSProperties}
               />
             </g>
           </svg>

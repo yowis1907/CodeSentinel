@@ -4,7 +4,12 @@ import { ApiError, api, toQuery } from "./client";
 import { clearSessionExpired } from "./session";
 import type {
   AiReview,
-  Dependency,
+  DependencyPage,
+  FindingGroupBy,
+  FindingGroups,
+  FindingSort,
+  Overview,
+  ScanSort,
   Finding,
   FindingPage,
   FindingStatusHistoryEntry,
@@ -56,11 +61,20 @@ export function useLogout() {
   });
 }
 
-export function useScans(offset: number, limit = 20) {
+export function useOverview() {
   return useQuery({
-    queryKey: ["scans", offset, limit],
-    queryFn: () => api<Page<Scan>>(`/scans${toQuery({ limit, offset })}`),
-    placeholderData: keepPreviousData,
+    queryKey: ["overview"],
+    queryFn: ({ signal }) => api<Overview>("/overview", { signal }),
+    refetchInterval: (query) => query.state.data?.scans.active ? POLL_MS : false,
+  });
+}
+
+export function useScans(offset: number, { limit = 20, q, status, sort }: {
+  limit?: number; q?: string; status?: string[]; sort?: ScanSort;
+} = {}) {
+  return useQuery({
+    queryKey: ["scans", { q, status, sort }, offset, limit],
+    queryFn: ({ signal }) => api<Page<Scan>>(`/scans${toQuery({ limit, offset, q, status, sort })}`, { signal }),
     // Keep the list fresh while any scan on screen is still running.
     refetchInterval: (query) =>
       query.state.data?.items.some((s) => ACTIVE.has(s.status)) ? POLL_MS : false,
@@ -72,7 +86,10 @@ export function useCreateScan() {
   return useMutation({
     mutationFn: (body: { repository_url: string; ai_review: boolean; commit_sha?: string }) =>
       api<Scan>("/scans", { method: "POST", body }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["scans"] }),
+    onSuccess: () => Promise.all([
+      client.invalidateQueries({ queryKey: ["scans"] }),
+      client.invalidateQueries({ queryKey: ["overview"] }),
+    ]),
   });
 }
 
@@ -91,25 +108,29 @@ export interface FindingQuery {
   category: string[];
   tool: string[];
   q: string;
-  offset: number;
+  status?: string;
+  file?: string;
+  rule?: string;
 }
 
-export function useFindings(scanId: string, filters: FindingQuery, enabled: boolean) {
+export function useFindings(scanId: string, filters: FindingQuery, sort: FindingSort, offset: number, limit = 50) {
   return useQuery({
-    queryKey: ["findings", scanId, filters],
-    queryFn: () =>
+    queryKey: ["findings", scanId, filters, sort, offset, limit],
+    queryFn: ({ signal }) =>
       api<FindingPage>(
-        `/scans/${encodeURIComponent(scanId)}/findings${toQuery({
-          severity: filters.severity,
-          category: filters.category,
-          tool: filters.tool,
-          q: filters.q || undefined,
-          limit: 50,
-          offset: filters.offset,
-        })}`,
+        `/scans/${encodeURIComponent(scanId)}/findings${toQuery({ ...filters, sort, limit, offset })}`,
+        { signal },
       ),
-    enabled,
-    placeholderData: keepPreviousData,
+  });
+}
+
+export function useFindingGroups(scanId: string, filters: FindingQuery, by: FindingGroupBy | undefined) {
+  return useQuery({
+    queryKey: ["finding-groups", scanId, filters, by],
+    queryFn: ({ signal }) => api<FindingGroups>(
+      `/scans/${encodeURIComponent(scanId)}/findings/groups${toQuery({ ...filters, by })}`, { signal },
+    ),
+    enabled: Boolean(by),
   });
 }
 
@@ -133,6 +154,8 @@ export function useUpdateFinding(scanId: string) {
     onSuccess: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: ["findings"] }),
+        client.invalidateQueries({ queryKey: ["finding-groups"] }),
+        client.invalidateQueries({ queryKey: ["overview"] }),
         client.invalidateQueries({ queryKey: ["finding-history"] }),
       ]);
     },
@@ -147,7 +170,7 @@ export function useDependencies(
   return useQuery({
     queryKey: ["dependencies", scanId, filters],
     queryFn: () =>
-      api<Page<Dependency>>(
+      api<DependencyPage>(
         `/scans/${encodeURIComponent(scanId)}/dependencies${toQuery({
           vulnerable: filters.vulnerable,
           q: filters.q || undefined,

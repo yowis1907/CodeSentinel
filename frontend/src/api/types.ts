@@ -163,3 +163,40 @@ export interface AiReview {
   findings_sent: number;
   dropped: number;
 }
+
+export type ScanSort = "newest" | "oldest" | "risk_desc" | "risk_asc";
+export type FindingSort = "severity" | "file" | "rule" | "tool" | "title";
+export type FindingGroupBy = "file" | "rule" | "tool" | "category";
+
+export interface FindingGroups {
+  by: FindingGroupBy;
+  total: number;
+  items: { key: string; count: number; max_severity: Severity }[];
+}
+
+export interface DependencyPage extends Page<Dependency> {
+  summary: { total: number; vulnerable: number; unpinned: number; direct: number };
+}
+
+export interface Overview {
+  scans: { total: number; active: number; by_status: Partial<Record<ScanStatus, number>> };
+  repositories_total: number;
+  repositories: {
+    owner: string;
+    name: string;
+    url: string;
+    scan_count: number;
+    last_scanned_at: string;
+    latest_scan: {
+      id: string; status: ScanStatus; created_at: string; finished_at: string | null;
+      risk: number | null; assessment: Assessment | null;
+    } | null;
+    risk_history: { scan_id: string; created_at: string; risk: number }[];
+  }[];
+  exposure: {
+    open_findings: number;
+    by_severity: Partial<Record<Severity, number>>;
+    by_category: Partial<Record<Category, number>>;
+    repositories_considered: number;
+  };
+}

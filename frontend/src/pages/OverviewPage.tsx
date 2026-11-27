@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
-import { ACTIVE, useScans } from "../api/hooks";
+import { useOverview, useScans } from "../api/hooks";
 import type { Severity } from "../api/types";
 import { Retry, Skeleton } from "../components/ConsoleUI";
 import { SeverityBadge } from "../components/SeverityBadge";
@@ -20,20 +20,19 @@ import { ScanStatusBadge } from "../components/ScanStatusBadge";
 const levels: Severity[] = ["critical", "high", "medium", "low", "info"];
 
 export function OverviewPage() {
-  const scans = useScans(0, 100);
+  const overview = useOverview();
+  const recent = useScans(0, { limit: 5 });
   const [repository, setRepository] = useState("");
-  const items = scans.data?.items ?? [];
-  const scored = items.filter((scan) => scan.risk.overall !== null);
-  const name = (scan: (typeof items)[number]) => scan.repository.owner + "/" + scan.repository.name;
-  const repos = [...new Set(scored.map(name))];
-  const selected = repos.includes(repository) ? repository : repos[0];
-  const trend = scored
-    .filter((scan) => name(scan) === selected)
-    .slice(0, 8)
-    .reverse();
+  const data = overview.data;
+  const repos = data?.repositories ?? [];
+  const selected = repos.find((repo) => repo.url === repository) ?? repos[0];
+  const latest = repos.reduce<(typeof repos)[number]["risk_history"][number] | undefined>((best, repo) => {
+    const point = repo.risk_history.at(-1);
+    return point && (!best || Date.parse(point.created_at) > Date.parse(best.created_at)) ? point : best;
+  }, undefined);
   const severity = levels.map((level) => ({
     level,
-    count: items.reduce((sum, scan) => sum + (scan.coverage.findings?.by_severity[level] ?? 0), 0),
+    count: data?.exposure.by_severity[level] ?? 0,
   }));
   const largest = Math.max(1, ...severity.map(({ count }) => count));
   return (
@@ -47,37 +46,32 @@ export function OverviewPage() {
           <Plus size={17} aria-hidden="true" /> New scan
         </Link>
       </header>
-      {scans.isPending && <Skeleton label="Loading overview" />}
-      {scans.isError && <Retry retry={() => void scans.refetch()}>Overview could not be loaded.</Retry>}
-      {scans.data && (
+      {overview.isPending && <Skeleton label="Loading overview" />}
+      {overview.isError && <Retry retry={() => void overview.refetch()}>Overview could not be loaded.</Retry>}
+      {data && (
         <>
           <div className="metrics">
             {[
-              { to: "/scans", label: "Total scans", value: scans.data.total, Icon: LayoutDashboard },
+              { to: "/scans", label: "Total scans", value: data.scans.total, Icon: LayoutDashboard },
               {
                 to: "/scans?status=active", label: "Active scans",
-                value: items.filter((scan) => ACTIVE.has(scan.status)).length,
+                value: data.scans.active,
                 Icon: Activity,
               },
-              { to: scored[0] ? "/scans/" + scored[0].id : "/scans", label: "Latest risk", value: scored[0]?.risk.overall ?? "—", Icon: ShieldCheck },
-              { to: "/scans", label: "Repositories in view", value: new Set(items.map(name)).size, Icon: GitFork },
+              { to: latest ? "/scans/" + latest.scan_id : "/scans", label: "Latest risk in view", value: latest?.risk ?? "\u2014", Icon: ShieldCheck },
+              { to: "/scans", label: "Repositories", value: data.repositories_total, Icon: GitFork },
             ].map(({ label, value, Icon, to }) => (
               <Link to={to} className="card metric-link" key={label}>
                 <Icon aria-hidden="true" size={18} className="mb-4 text-accent" />
                 <p className="text-sm text-muted">{label}</p>
-                <p className="mt-2 text-3xl font-bold">{typeof value === "number" ? <CountUp value={value} decimals={label === "Latest risk" ? 1 : 0} /> : value}</p>
+                <p className="mt-2 text-3xl font-bold">{typeof value === "number" ? <CountUp value={value} decimals={Icon === ShieldCheck ? 1 : 0} /> : value}</p>
               </Link>
             ))}
           </div>
-          {scans.data.total > items.length && (
-            <p className="text-sm text-muted">
-              Activity, findings and trends cover the latest {items.length} scans.
-            </p>
-          )}
           <div className="panels">
             <section className="card">
-              <h2 className="font-bold">Findings by severity</h2>
-              <p className="mt-1 text-xs text-muted">Recorded findings across the scans in view</p>
+              <h2 className="font-bold">Open findings by severity</h2>
+              <p className="mt-1 text-xs text-muted">Latest finished scan per repository</p>
               <ul className="mt-4 grid gap-3">
                 {severity.map(({ level, count }) => (
                   <li className="grid grid-cols-[92px_1fr_auto] items-center gap-3" key={level}>
@@ -100,14 +94,14 @@ export function OverviewPage() {
                 <select
                   aria-label="Trend repository"
                   className="mt-3 max-w-full rounded border border-rule bg-sheet px-2 text-sm"
-                  value={selected}
+                  value={selected?.url ?? ""}
                   onChange={(e) => setRepository(e.target.value)}
                 >
-                  {repos.map((repo) => <option key={repo}>{repo}</option>)}
+                  {repos.map((repo) => <option key={repo.url} value={repo.url}>{repo.owner}/{repo.name}</option>)}
                 </select>
               )}
-              <RiskTrend key={selected} points={trend.map((scan) => ({
-                id: scan.id, date: scan.created_at, score: scan.risk.overall ?? 0,
+              <RiskTrend key={selected?.url} points={(selected?.risk_history ?? []).map((point) => ({
+                id: point.scan_id, date: point.created_at, score: point.risk,
               }))} />
             </section>
           </div>
@@ -118,16 +112,18 @@ export function OverviewPage() {
                 View all <ArrowUpRight size={16} aria-hidden="true" />
               </Link>
             </div>
-            {items.length ? (
+            {recent.isPending && <Skeleton label="Loading recent scans" />}
+            {recent.isError && <Retry retry={() => void recent.refetch()}>Recent scans could not be loaded.</Retry>}
+            {recent.data && (recent.data.items.length ? (
               <ul className="mt-3 divide-y divide-rule stagger">
-                {items.slice(0, 5).map((scan) => (
+                {recent.data.items.map((scan) => (
                   <li key={scan.id}>
                     <Link
                       to={"/scans/" + scan.id}
                       className="flex flex-wrap items-center gap-3 py-3 text-sm hover:text-accent"
                     >
                       <Crosshair size={17} aria-hidden="true" />
-                      <strong className="min-w-0">{name(scan)}</strong>
+                      <strong className="min-w-0">{scan.repository.owner}/{scan.repository.name}</strong>
                       <span className="ml-auto"><ScanStatusBadge status={scan.status} /></span>
                     </Link>
                   </li>
@@ -137,7 +133,7 @@ export function OverviewPage() {
               <p className="mt-4 text-sm text-muted">
                 No scans yet. Add a public GitHub repository to see its results here.
               </p>
-            )}
+            ))}
           </section>
         </>
       )}

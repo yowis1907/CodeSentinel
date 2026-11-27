@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Wired the web console to account-wide overview totals, server-side scan and
+  finding queries, finding groups and whole-scan dependency summaries.
+- Updated chart labels, the risk gauge animation and scan badge typography.
+
 - Polished console motion and reduced-motion support, added an accessible risk
   trend, and improved scan badges and finding paths.
 - Redesigned the web console with a responsive navigation rail, command

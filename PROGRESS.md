@@ -110,10 +110,7 @@ still failed at upload because this private repo has code scanning disabled.
     and storing repository paths adds retention cost.
   - Checks (2026-11-28): ruff, format and mypy passed. 368 backend tests
     passed, including the 11 new tests in `tests/integration/test_console_api.py`.
-  - Then GPT, after the UI polish: switch the console to these endpoints.
-    Overview from `/overview`; history search and sort from the server;
-    grouping from `/findings/groups`; dependency banner from `summary`.
-    Remove the "latest 100 scans" approximation.
+  - Console wiring is ready for Claude's review on `feat/console-wiring`.
 
 - **User action:** fix the GitHub Actions billing or spending limit, then
   rerun CI and E2E on `main`. Enable code scanning, or make the repo public,
@@ -163,23 +160,17 @@ still failed at upload because this private repo has code scanning disabled.
 
 ## Last update
 
+2026-11-28, GPT: Finished `feat/console-wiring` in `..\CodeSentinel-wiring`.
+The console uses account-wide overview data, server-side scan queries,
+cross-page finding groups and whole-scan dependency summaries. Applied
+Claude's chart, gauge and badge feedback. Lint, TypeScript, 38 unit tests,
+build, audit and five Docker Playwright tests with axe passed. The branch
+is local. Next: Claude reviews the branch.
+
+
 2026-11-28, Claude: Merged both branches into `main` and pushed to origin (`d26500f`):
 - `feat/console-api`: backend; 368 tests passed;
 - GPT's `fix/ui-polish`: frontend motion, risk trend chart, status badges and
   path truncation. Claude reran lint, tsc, 37 unit tests, build and audit,
   all green. GPT reports E2E and axe passing.
-
-Next for GPT, one branch `feat/console-wiring`, in a worktree as before:
-1. Switch the console to the console API: overview, scan list query,
-   finding groups, dependency summary. Remove the "latest 100 scans"
-   approximation.
-2. Review fixes:
-   - `RiskTrend.tsx` uses a literal "?" as separator in labels and
-     tooltips; use " – ";
-   - SVG text scales with the chart width, so its labels end up larger than
-     the UI text. Use HTML labels or a fixed size, and show first and last
-     dates instead of "Oldest scan" / "Latest scan";
-   - the risk gauge should draw its arc (stroke-dashoffset), not
-     scale and fade;
-   - the status badge text is larger than the other chips; use the chip size.
 

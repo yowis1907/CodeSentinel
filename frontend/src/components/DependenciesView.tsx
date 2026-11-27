@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 
 import { useDependencies } from "../api/hooks";
 import { Retry, Skeleton } from "./ConsoleUI";
-import type { Dependency, Coverage } from "../api/types";
+import type { Dependency } from "../api/types";
 import { useDebounced } from "./FindingsView";
 import { Pagination } from "./Pagination";
 import { SeverityBadge } from "./SeverityBadge";
@@ -19,13 +19,7 @@ function relationship(dep: Dependency): string {
   return "Unknown";
 }
 
-export function DependenciesView({
-  scanId,
-  summary,
-}: {
-  scanId: string;
-  summary?: Coverage["dependencies"];
-}) {
+export function DependenciesView({ scanId }: { scanId: string }) {
   const [vulnerableOnly, setVulnerableOnly] = useState(false);
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
@@ -33,13 +27,15 @@ export function DependenciesView({
   const ids = { search: useId(), vulnerable: useId() };
   const deps = useDependencies(scanId, { vulnerable: vulnerableOnly || undefined, q, offset }, true);
 
+  const summary = deps.data?.summary;
+
   return (
     <div className="card">
       <div className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-3">
         {[
           ["Total packages", summary?.total ?? "—"],
           ["Vulnerable", summary?.vulnerable ?? "—"],
-          ["Unpinned on this page", deps.data?.items.filter((item) => !item.is_pinned).length ?? "—"],
+          ["Unpinned", summary?.unpinned ?? "—"],
         ].map(([label, value]) => (
           <div key={label} className="rounded-lg bg-sheet p-3">
             <p className="text-xs text-muted">{label}</p>
@@ -47,7 +43,7 @@ export function DependenciesView({
           </div>
         ))}
       </div>
-      {deps.data?.items.some((item) => !item.is_pinned) && (
+      {(summary?.unpinned ?? 0) > 0 && (
         <p className="mb-4 rounded-lg bg-accent-soft p-3 text-sm">
           Unpinned dependencies may resolve to a different version.
         </p>
