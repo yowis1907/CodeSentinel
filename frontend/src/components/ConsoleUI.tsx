@@ -1,7 +1,7 @@
 import { Check, CircleAlert, ShieldCheck } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
-type Notice = { message: string; tone: "success" | "error"; drawer: boolean };
+type Notice = { message: string; tone: "success" | "error"; drawer: boolean; exiting?: boolean; id: number };
 
 const UI = createContext({
   theme: "dark",
@@ -18,6 +18,7 @@ export function ConsoleUI({ children }: { children: ReactNode }) {
     localStorage.getItem("cs-theme") === "light" ? "light" : "dark",
   );
   const [notice, setNotice] = useState<Notice | null>(null);
+  const noticeId = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -32,8 +33,15 @@ export function ConsoleUI({ children }: { children: ReactNode }) {
         toggleTheme: () => setTheme((value) => (value === "dark" ? "light" : "dark")),
         toast: (message, tone = "success") => {
           clearTimeout(timer.current);
-          setNotice({ message, tone, drawer: Boolean(document.querySelector("dialog.sheet[open]")) });
-          timer.current = setTimeout(() => setNotice(null), 4000);
+          setNotice({ message, tone, id: ++noticeId.current, drawer: Boolean(document.querySelector("dialog.sheet[open]")) });
+          timer.current = setTimeout(() => {
+            if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+              setNotice(null);
+              return;
+            }
+            setNotice((current) => current && { ...current, exiting: true });
+            timer.current = setTimeout(() => setNotice(null), 150);
+          }, 4000);
         },
       }}
     >
@@ -49,7 +57,7 @@ export function ToastRegion({ drawer = false }: { drawer?: boolean }) {
   const { notice } = useConsole();
   const Icon = notice?.tone === "error" ? CircleAlert : Check;
   return <div aria-live="polite" aria-atomic="true" className="toast">
-    {notice?.drawer === drawer && <div className="card motion-in flex items-center gap-3">
+    {notice?.drawer === drawer && <div key={notice.id} className={"card flex items-center gap-3 " + (notice.exiting ? "toast-exit" : "toast-enter")}>
       <Icon size={18} className={notice.tone === "error" ? "text-fail" : "text-ok"} aria-hidden="true" />
       {notice.message}
     </div>}

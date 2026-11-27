@@ -1,3 +1,5 @@
+import { useRowEntrance } from "../components/useRowEntrance";
+import { ScanStatusBadge } from "../components/ScanStatusBadge";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { ArrowDownUp, Crosshair, GitBranch, Plus, Search } from "lucide-react";
 import { Retry, Skeleton, useConsole } from "../components/ConsoleUI";
@@ -153,18 +155,11 @@ function StatusCell({ scan }: { scan: Scan }) {
           aria-label={`Scan progress for ${scan.repository.owner}/${scan.repository.name}`}
           className="h-1.5 w-20"
         />
-        <span className="active-status rounded-full bg-accent-soft px-2 py-1 text-accent">
-          {STATUS_LABEL[scan.status]}
-        </span>
+        <ScanStatusBadge status={scan.status} />
       </div>
     );
   }
-  const tone = scan.status === "failed" ? "text-fail" : scan.status === "partial" ? "text-warn" : "";
-  return (
-    <span className={"rounded-full border border-rule px-2 py-1 " + tone}>
-      {STATUS_LABEL[scan.status] ?? scan.status}
-    </span>
-  );
+  return <ScanStatusBadge status={scan.status} />;
 }
 
 export function ScansPage() {
@@ -174,9 +169,10 @@ export function ScansPage() {
   const search = params.get("q") ?? "";
   const status = params.get("status") ?? "";
   const sort = params.get("sort") ?? "latest";
+  const rowEntrance = useRowEntrance(JSON.stringify([search, status, sort, offset]), Boolean(scans.data?.total));
   const items = (scans.data?.items ?? []).filter(
     (scan) =>
-      (!status || scan.status === status) &&
+      (!status || (status === "active" ? ACTIVE.has(scan.status) : scan.status === status)) &&
       (scan.repository.owner + "/" + scan.repository.name)
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
@@ -226,6 +222,7 @@ export function ScansPage() {
             className="control"
           >
             <option value="">All statuses</option>
+            <option value="active">Active scans</option>
             {Object.entries(STATUS_LABEL).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
@@ -276,7 +273,7 @@ export function ScansPage() {
                     </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody ref={rowEntrance}>
                   {items.map((scan) => (
                     <tr key={scan.id} className="border-b border-rule">
                       <td className="py-3 pr-4">

@@ -73,7 +73,7 @@ svg {
   align-items: center;
   gap: 10px;
   font-weight: 800;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.02em;
 }
 .brand-mark {
   display: grid;
@@ -165,7 +165,7 @@ svg {
   font-size: clamp(1.65rem, 3vw, 2.5rem);
   line-height: 1.15;
   font-weight: 800;
-  letter-spacing: -0.05em;
+  letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
 .metrics {
@@ -204,15 +204,15 @@ svg {
   height: 20px;
   border-radius: 6px;
   background: var(--nav-active);
-  animation: pulse 1.5s 3;
+  animation: pulse 1.5s ease-out infinite;
 }
 @keyframes pulse {
   50% {
     opacity: 0.58;
   }
 }
-.active-status {
-  animation: pulse 1.25s 3;
+.active-status svg {
+  animation: pulse 1.25s ease-out infinite;
 }
 .modal {
   margin: auto;
@@ -391,3 +391,87 @@ dialog.sheet[open].closing {
     max-width: 100%;
   }
 }
+
+:where(button, a, summary, input, textarea, select, .card, .data-wrap tbody tr) {
+  transition: color var(--fast) ease-out, border-color var(--fast) ease-out,
+    background-color var(--fast) ease-out, box-shadow var(--normal) ease-out,
+    transform var(--fast) ease-out, opacity var(--fast) ease-out;
+}
+:where(button, a, summary, input, textarea, select):not(:disabled):active { transform: scale(0.98); }
+.metric-link:hover, .metric-link:focus-visible {
+  transform: translateY(-3px);
+  border-color: var(--color-accent);
+  box-shadow: 0 8px 20px rgb(0 0 0 / 12%);
+}
+.metric-link:active { transform: scale(0.98); }
+.status-badge {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.55rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+}
+.stagger > :nth-child(-n+10 of :not(:has(th))) {
+  animation: enter var(--normal) ease-out var(--row-delay, 0ms) backwards;
+}
+.stagger > :nth-child(2 of :not(:has(th))) { --row-delay: 35ms; }
+.stagger > :nth-child(3 of :not(:has(th))) { --row-delay: 70ms; }
+.stagger > :nth-child(4 of :not(:has(th))) { --row-delay: 105ms; }
+.stagger > :nth-child(5 of :not(:has(th))) { --row-delay: 140ms; }
+.stagger > :nth-child(6 of :not(:has(th))) { --row-delay: 175ms; }
+.stagger > :nth-child(7 of :not(:has(th))) { --row-delay: 210ms; }
+.stagger > :nth-child(8 of :not(:has(th))) { --row-delay: 245ms; }
+.stagger > :nth-child(9 of :not(:has(th))) { --row-delay: 280ms; }
+.stagger > :nth-child(10 of :not(:has(th))) { --row-delay: 315ms; }
+.file-location {
+  display: inline-flex;
+  max-width: min(30ch, 45vw);
+  white-space: nowrap;
+  vertical-align: top;
+}
+.file-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toast { pointer-events: none; }
+.toast-enter { animation: enter var(--normal) ease-out backwards; }
+.toast-exit { animation: toast-out var(--fast) ease-out forwards; }
+@keyframes toast-out { to { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) {
+  :where(button, a, summary, input, textarea, select, .metric-link):active,
+  .metric-link:active, .metric-link:hover, .metric-link:focus-visible { transform: none; }
+}
+
+.tab-indicator {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100px;
+  height: 36px;
+  transform-origin: top left;
+  border-radius: 8px;
+  background: var(--color-accent-soft);
+  pointer-events: none;
+  transition: transform var(--normal) ease-out;
+}
+.tab-panel { view-transition-name: scan-results; }
+.tab-content { animation: tab-fade var(--normal) ease-out; }
+@keyframes tab-fade { from { opacity: 0; } }
+:root:active-view-transition { view-transition-name: none; }
+:root:active-view-transition .tab-content { animation: none; }
+::view-transition-group(scan-results) { animation-name: none; }
+::view-transition-old(scan-results), ::view-transition-new(scan-results) {
+  animation-duration: var(--normal);
+  animation-timing-function: ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+.risk-trend { display: block; width: 100%; }
+.risk-trend text { fill: var(--color-muted); font-size: 12px; }
+.trend-grid { stroke: var(--color-rule); }
+.trend-axis { stroke: var(--color-muted); fill: none; }
+.trend-line { stroke: var(--color-accent); stroke-width: 2; fill: none; }
+.trend-dot { fill: var(--color-panel); stroke: var(--color-accent); stroke-width: 2; }
+.trend-point:is(:hover, :focus-visible) .trend-dot { fill: var(--color-accent); }
+.trend-readout { min-height: 2lh; padding-block-start: 0.35rem; color: var(--color-muted); font-size: 0.75rem; }

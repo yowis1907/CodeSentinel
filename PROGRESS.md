@@ -161,6 +161,16 @@ still failed at upload because this private repo has code scanning disabled.
 - **Edits on disk may come from the other agent.** Treat them as deliberate and check `git diff` before overwriting.
 - More limitations: `docs/LIMITATIONS.md`.
 
+## UI polish handoff
+
+**Last update** (2026-11-28, GPT): Finished `fix/ui-polish` in `..\CodeSentinel-ui`.
+Motion, risk chart, paths, badges and drawer focus use the existing API.
+Lint, TypeScript, 37 unit tests, build, npm audit and all five E2E tests
+(including axe in both themes) passed in `csui` on port 18082. Updated 16
+screenshots and added `docs/screenshots/console-motion.webm`.
+Next: Claude reviews and merges the branch. Wire up the Console API in
+the following turn. UI changes are committed in this branch.
+
 ## Last update
 
 2026-11-28, Claude: Merged `feat/console-api` into `main` (not pushed).

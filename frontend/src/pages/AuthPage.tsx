@@ -91,7 +91,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
         <button type="button" className="control mb-6" onClick={toggleTheme}>
           <SunMoon size={16} aria-hidden="true" /> {theme === "dark" ? "Light" : "Dark"} theme
         </button>
-        <h1 className="text-2xl font-semibold tracking-tight">
+        <h1 className="text-2xl font-semibold tracking-[-0.02em]">
           {isRegister ? "Create an account" : "Sign in"}
         </h1>
         <p className="mt-2 text-sm text-muted">

@@ -13,7 +13,9 @@ import { ACTIVE, useScans } from "../api/hooks";
 import type { Severity } from "../api/types";
 import { Retry, Skeleton } from "../components/ConsoleUI";
 import { SeverityBadge } from "../components/SeverityBadge";
-import { formatDate, STATUS_LABEL } from "../lib/text";
+import { CountUp } from "../components/CountUp";
+import { RiskTrend } from "../components/RiskTrend";
+import { ScanStatusBadge } from "../components/ScanStatusBadge";
 
 const levels: Severity[] = ["critical", "high", "medium", "low", "info"];
 
@@ -51,20 +53,20 @@ export function OverviewPage() {
         <>
           <div className="metrics">
             {[
-              { label: "Total scans", value: scans.data.total, Icon: LayoutDashboard },
+              { to: "/scans", label: "Total scans", value: scans.data.total, Icon: LayoutDashboard },
               {
-                label: "Active scans",
+                to: "/scans?status=active", label: "Active scans",
                 value: items.filter((scan) => ACTIVE.has(scan.status)).length,
                 Icon: Activity,
               },
-              { label: "Latest risk", value: scored[0]?.risk.overall ?? "—", Icon: ShieldCheck },
-              { label: "Repositories in view", value: new Set(items.map(name)).size, Icon: GitFork },
-            ].map(({ label, value, Icon }) => (
-              <div className="card motion-in" key={label}>
+              { to: scored[0] ? "/scans/" + scored[0].id : "/scans", label: "Latest risk", value: scored[0]?.risk.overall ?? "—", Icon: ShieldCheck },
+              { to: "/scans", label: "Repositories in view", value: new Set(items.map(name)).size, Icon: GitFork },
+            ].map(({ label, value, Icon, to }) => (
+              <Link to={to} className="card metric-link" key={label}>
                 <Icon aria-hidden="true" size={18} className="mb-4 text-accent" />
                 <p className="text-sm text-muted">{label}</p>
-                <p className="mt-2 text-3xl font-bold">{value}</p>
-              </div>
+                <p className="mt-2 text-3xl font-bold">{typeof value === "number" ? <CountUp value={value} decimals={label === "Latest risk" ? 1 : 0} /> : value}</p>
+              </Link>
             ))}
           </div>
           {scans.data.total > items.length && (
@@ -87,51 +89,26 @@ export function OverviewPage() {
                       max={largest}
                       value={count}
                     />
-                    <span className="font-mono text-xs">{count}</span>
+                    <span className="font-mono text-xs"><CountUp value={count} /></span>
                   </li>
                 ))}
               </ul>
             </section>
             <section className="card">
               <h2 className="font-bold">Repository risk trend</h2>
-              {repos.length ? (
-                <>
-                  <select
-                    aria-label="Trend repository"
-                    className="mt-3 max-w-full rounded border border-rule bg-sheet px-2 text-sm"
-                    value={selected}
-                    onChange={(e) => setRepository(e.target.value)}
-                  >
-                    {repos.map((repo) => (
-                      <option key={repo}>{repo}</option>
-                    ))}
-                  </select>
-                  <ol className="mt-4 grid gap-3">
-                    {trend.map((scan) => (
-                      <li
-                        key={scan.id}
-                        className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_32px] items-center gap-3 text-xs"
-                      >
-                        <Link to={"/scans/" + scan.id} className="text-accent underline">
-                          {formatDate(scan.created_at)}
-                        </Link>
-                        <meter
-                          className="meter bar-fill"
-                          aria-label="Risk score"
-                          min={0}
-                          max={100}
-                          value={scan.risk.overall ?? 0}
-                        />
-                        <span>{scan.risk.overall}</span>
-                      </li>
-                    ))}
-                  </ol>
-                </>
-              ) : (
-                <p className="mt-4 text-sm text-muted">
-                  Risk history appears after a scan produces a score.
-                </p>
+              {repos.length > 0 && (
+                <select
+                  aria-label="Trend repository"
+                  className="mt-3 max-w-full rounded border border-rule bg-sheet px-2 text-sm"
+                  value={selected}
+                  onChange={(e) => setRepository(e.target.value)}
+                >
+                  {repos.map((repo) => <option key={repo}>{repo}</option>)}
+                </select>
               )}
+              <RiskTrend key={selected} points={trend.map((scan) => ({
+                id: scan.id, date: scan.created_at, score: scan.risk.overall ?? 0,
+              }))} />
             </section>
           </div>
           <section className="card">
@@ -142,7 +119,7 @@ export function OverviewPage() {
               </Link>
             </div>
             {items.length ? (
-              <ul className="mt-3 divide-y divide-rule">
+              <ul className="mt-3 divide-y divide-rule stagger">
                 {items.slice(0, 5).map((scan) => (
                   <li key={scan.id}>
                     <Link
@@ -151,7 +128,7 @@ export function OverviewPage() {
                     >
                       <Crosshair size={17} aria-hidden="true" />
                       <strong className="min-w-0">{name(scan)}</strong>
-                      <span className="ml-auto text-muted">{STATUS_LABEL[scan.status]}</span>
+                      <span className="ml-auto"><ScanStatusBadge status={scan.status} /></span>
                     </Link>
                   </li>
                 ))}
