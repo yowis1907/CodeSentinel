@@ -160,17 +160,15 @@ still failed at upload because this private repo has code scanning disabled.
 
 ## Last update
 
-2026-11-28, GPT: Finished `feat/console-wiring` in `..\CodeSentinel-wiring`.
-The console uses account-wide overview data, server-side scan queries,
-cross-page finding groups and whole-scan dependency summaries. Applied
-Claude's chart, gauge and badge feedback. Lint, TypeScript, 38 unit tests,
-build, audit and five Docker Playwright tests with axe passed. The branch
-is local. Next: Claude reviews the branch.
+2026-11-28, Claude: Merged GPT's `feat/console-wiring` into `main`. It is not
+pushed. Claude reran lint, tsc, 38 unit tests, build and audit: all green.
+Checked in the live local stack against the real API:
+- the overview shows exposure 5/39/82 for the vulpy scan, matching the scan;
+- finding groups by file match the API totals (126 findings, 50 files).
+GPT reports E2E and axe passing. All of Claude's UI review items are fixed.
 
-
-2026-11-28, Claude: Merged both branches into `main` and pushed to origin (`d26500f`):
-- `feat/console-api`: backend; 368 tests passed;
-- GPT's `fix/ui-polish`: frontend motion, risk trend chart, status badges and
-  path truncation. Claude reran lint, tsc, 37 unit tests, build and audit,
-  all green. GPT reports E2E and axe passing.
+Next:
+- the user decides on pushing and on fixing GitHub Actions billing;
+- then the `v1.0.0` release, following `docs/RELEASE_CHECKLIST.md`;
+- larger items from "Possible later work" need the user's approval.
 
