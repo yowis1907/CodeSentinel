@@ -5,11 +5,14 @@ without a user parameter are for the worker only and are named ``*_internal``.
 """
 
 import uuid
+from collections.abc import Sequence
 from datetime import datetime
+from enum import StrEnum
 
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
+from app.models.repository import Repository
 from app.models.scan_job import ACTIVE_STATUSES, ScanJob, ScanStatus
 
 
@@ -33,14 +36,44 @@ def get_for_user(db: Session, *, user_id: uuid.UUID, job_id: uuid.UUID) -> ScanJ
     return db.scalars(stmt).one_or_none()
 
 
+class ScanSort(StrEnum):
+    NEWEST = "newest"
+    OLDEST = "oldest"
+    RISK_DESC = "risk_desc"
+    RISK_ASC = "risk_asc"
+
+
+def _escape_like(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def list_for_user(
-    db: Session, *, user_id: uuid.UUID, limit: int, offset: int
+    db: Session,
+    *,
+    user_id: uuid.UUID,
+    limit: int,
+    offset: int,
+    query: str | None = None,
+    statuses: Sequence[str] = (),
+    sort: ScanSort = ScanSort.NEWEST,
 ) -> tuple[list[ScanJob], int]:
     base = select(ScanJob).where(ScanJob.user_id == user_id)
+    if statuses:
+        base = base.where(ScanJob.status.in_(statuses))
+    if query:
+        # Matches "owner", "name" or "owner/name".
+        full_name = Repository.owner + "/" + Repository.name
+        base = base.join(Repository, Repository.id == ScanJob.repository_id).where(
+            full_name.ilike(f"%{_escape_like(query)}%", escape="\\")
+        )
     total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
-    rows = db.scalars(
-        base.order_by(ScanJob.created_at.desc(), ScanJob.id).limit(limit).offset(offset)
-    ).all()
+    order = {
+        ScanSort.NEWEST: (ScanJob.created_at.desc(),),
+        ScanSort.OLDEST: (ScanJob.created_at.asc(),),
+        ScanSort.RISK_DESC: (ScanJob.risk_score.desc().nulls_last(), ScanJob.created_at.desc()),
+        ScanSort.RISK_ASC: (ScanJob.risk_score.asc().nulls_last(), ScanJob.created_at.desc()),
+    }[sort]
+    rows = db.scalars(base.order_by(*order, ScanJob.id).limit(limit).offset(offset)).all()
     return list(rows), int(total)
 
 

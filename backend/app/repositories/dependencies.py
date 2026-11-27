@@ -52,6 +52,27 @@ def list_for_scan(
     return list(rows), int(total)
 
 
+@dataclass(frozen=True)
+class DependencySummary:
+    total: int
+    vulnerable: int
+    unpinned: int
+    direct: int
+
+
+def summary_for_scan(db: Session, *, scan_id: uuid.UUID) -> DependencySummary:
+    """Whole-scan totals, independent of list filters and paging."""
+    row = db.execute(
+        select(
+            func.count(),
+            func.count().filter(Dependency.vulnerability_count > 0),
+            func.count().filter(Dependency.is_pinned.is_(False)),
+            func.count().filter(Dependency.is_direct.is_(True)),
+        ).where(Dependency.scan_job_id == scan_id)
+    ).one()
+    return DependencySummary(*(int(v or 0) for v in row))
+
+
 def vulnerabilities_for(
     db: Session, dependency_ids: list[uuid.UUID]
 ) -> dict[uuid.UUID, list[tuple[Vulnerability, DependencyVulnerability]]]:

@@ -3,6 +3,7 @@
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Any
 
 from sqlalchemy import Select, func, insert, or_, select, update
@@ -97,7 +98,40 @@ class FindingFilter:
     severities: Sequence[str] = ()
     categories: Sequence[str] = ()
     tools: Sequence[str] = ()
+    statuses: Sequence[str] = ()
+    file_path: str | None = None
+    rule_id: str | None = None
     query: str | None = None
+
+
+class FindingSort(StrEnum):
+    SEVERITY = "severity"
+    FILE = "file"
+    RULE = "rule"
+    TOOL = "tool"
+    TITLE = "title"
+
+
+class FindingGroupBy(StrEnum):
+    FILE = "file"
+    RULE = "rule"
+    TOOL = "tool"
+    CATEGORY = "category"
+
+
+_GROUP_COLUMNS: dict[FindingGroupBy, Any] = {
+    FindingGroupBy.FILE: Finding.file_path,
+    FindingGroupBy.RULE: Finding.rule_id,
+    FindingGroupBy.TOOL: Finding.tool,
+    FindingGroupBy.CATEGORY: Finding.category,
+}
+
+
+def _severity_rank() -> Any:
+    """1 = critical ... 5 = info; lower is more severe."""
+    return func.array_position(
+        func.string_to_array("critical,high,medium,low,info", ","), Finding.severity
+    )
 
 
 def _escape_like(text: str) -> str:
@@ -113,15 +147,7 @@ def _scoped(user_id: uuid.UUID, scan_id: uuid.UUID) -> Select[Finding, str]:
     )
 
 
-def list_for_scan(
-    db: Session,
-    *,
-    user_id: uuid.UUID,
-    scan_id: uuid.UUID,
-    flt: FindingFilter,
-    limit: int,
-    offset: int,
-) -> tuple[list[tuple[Finding, str]], int]:
+def _filtered(user_id: uuid.UUID, scan_id: uuid.UUID, flt: FindingFilter) -> Select[Finding, str]:
     stmt = _scoped(user_id, scan_id)
     if flt.severities:
         stmt = stmt.where(Finding.severity.in_(flt.severities))
@@ -129,6 +155,12 @@ def list_for_scan(
         stmt = stmt.where(Finding.category.in_(flt.categories))
     if flt.tools:
         stmt = stmt.where(Finding.tool.in_(flt.tools))
+    if flt.statuses:
+        stmt = stmt.where(TrackedIssue.status.in_(flt.statuses))
+    if flt.file_path is not None:
+        stmt = stmt.where(Finding.file_path == flt.file_path)
+    if flt.rule_id is not None:
+        stmt = stmt.where(Finding.rule_id == flt.rule_id)
     if flt.query:
         pattern = f"%{_escape_like(flt.query)}%"
         stmt = stmt.where(
@@ -138,16 +170,64 @@ def list_for_scan(
                 Finding.rule_id.ilike(pattern, escape="\\"),
             )
         )
+    return stmt
+
+
+def list_for_scan(
+    db: Session,
+    *,
+    user_id: uuid.UUID,
+    scan_id: uuid.UUID,
+    flt: FindingFilter,
+    limit: int,
+    offset: int,
+    sort: FindingSort = FindingSort.SEVERITY,
+) -> tuple[list[tuple[Finding, str]], int]:
+    stmt = _filtered(user_id, scan_id, flt)
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
-    rank = func.array_position(
-        func.string_to_array("critical,high,medium,low,info", ","), Finding.severity
-    )
-    rows = db.execute(
-        stmt.order_by(rank, Finding.file_path, Finding.line_start, Finding.id)
-        .limit(limit)
-        .offset(offset)
-    ).all()
+    rank = _severity_rank()
+    # Every order ends with the finding id, so pages are stable across requests.
+    order: dict[FindingSort, tuple[Any, ...]] = {
+        FindingSort.SEVERITY: (rank, Finding.file_path, Finding.line_start),
+        FindingSort.FILE: (Finding.file_path, Finding.line_start, rank),
+        FindingSort.RULE: (Finding.rule_id, rank, Finding.file_path),
+        FindingSort.TOOL: (Finding.tool, rank, Finding.file_path),
+        FindingSort.TITLE: (Finding.title, rank),
+    }
+    rows = db.execute(stmt.order_by(*order[sort], Finding.id).limit(limit).offset(offset)).all()
     return [(row[0], row[1]) for row in rows], int(total)
+
+
+@dataclass(frozen=True)
+class FindingGroup:
+    key: str
+    count: int
+    max_severity: str
+
+
+def group_for_scan(
+    db: Session,
+    *,
+    user_id: uuid.UUID,
+    scan_id: uuid.UUID,
+    flt: FindingFilter,
+    by: FindingGroupBy,
+    limit: int,
+) -> tuple[list[FindingGroup], int]:
+    """Group counts across every matching finding, not one page. Most severe groups first."""
+    column = _GROUP_COLUMNS[by]
+    matching = _filtered(user_id, scan_id, flt).subquery()
+    key = matching.c[column.key]
+    rank = func.array_position(
+        func.string_to_array("critical,high,medium,low,info", ","), matching.c.severity
+    )
+    grouped = select(key, func.count(), func.min(rank)).group_by(key)
+    total = db.scalar(select(func.count()).select_from(grouped.subquery())) or 0
+    rows = db.execute(grouped.order_by(func.min(rank), func.count().desc(), key).limit(limit)).all()
+    names = ("critical", "high", "medium", "low", "info")
+    return [
+        FindingGroup(key=str(k), count=int(n), max_severity=names[int(r) - 1]) for k, n, r in rows
+    ], int(total)
 
 
 def get_for_scan(

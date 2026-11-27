@@ -97,7 +97,15 @@ redacted excerpts of flagged code are sent to the AI provider (ADR-0014).
 - `503 {"detail": "upstream_unavailable"}` — GitHub or the job queue unavailable
 
 ### `GET /scans?limit=20&offset=0`
-Current user's scans, newest first. `limit` 1–100.
+Current user's scans.
+
+| Parameter | Values |
+|-----------|--------|
+| `q` | substring of `owner/name` (1–140 chars); `%` and `_` match literally |
+| `status` (repeatable) | `queued`, `running`, `completed`, `partial`, `failed`, `cancelled` |
+| `sort` | `newest` (default), `oldest`, `risk_desc`, `risk_asc`; unscored scans sort last |
+| `limit` / `offset` | 1–100 / 0–10000 |
+
 ```json
 { "items": [ <scan> ], "total": 1, "limit": 20, "offset": 0 }
 ```
@@ -163,10 +171,14 @@ Query parameters (all optional, repeatable where noted):
 | `severity` (repeatable) | `critical`, `high`, `medium`, `low`, `info` |
 | `category` (repeatable) | `security`, `secret`, `dependency`, `quality`, `license` |
 | `tool` (repeatable) | `bandit`, `gitleaks`, `ruff`, `osv-scanner` |
+| `status` (repeatable) | `open`, `resolved`, `false_positive`, `accepted_risk` |
+| `file` | exact file path (1–1000 chars) |
+| `rule` | exact rule ID (1–100 chars) |
 | `q` | substring of title, file path or rule ID (1–200 chars) |
+| `sort` | `severity` (default), `file`, `rule`, `tool`, `title` |
 | `limit` / `offset` | 1–200 / 0–100000 |
 
-Sorted by severity, then file and line.
+Every sort ends with the finding ID, so pages are stable.
 ```json
 {
   "items": [ <finding> ],
@@ -178,6 +190,20 @@ Sorted by severity, then file and line.
 }
 ```
 `404` if the scan is missing or not yours.
+
+### `GET /scans/{id}/findings/groups?by=file`
+Group counts across **all** findings that match the filters above, not one
+page. `by` is required: `file`, `rule`, `tool` or `category`. `limit` 1–500
+(default 200) caps `items`; `total` is the number of groups. Groups are
+ordered by their most severe finding, then by count.
+
+```json
+{
+  "by": "file",
+  "items": [ { "key": "src/settings.py", "count": 3, "max_severity": "high" } ],
+  "total": 1
+}
+```
 
 ### `GET /scans/{id}/findings/{finding_id}`
 `200` → finding; `404` if the scan is not yours or the finding is not in it.
@@ -226,9 +252,11 @@ License findings (`category: "license"`) have `rule_id`
 | `q` | substring of package name or manifest path |
 | `limit` / `offset` | 1–500 / 0–100000 |
 
-Sorted by number of advisories, then name.
+Sorted by number of advisories, then name. `summary` covers the whole scan
+and ignores filters and paging.
 ```json
 {
+  "summary": { "total": 9, "vulnerable": 1, "unpinned": 7, "direct": 9 },
   "items": [
     {
       "id": "uuid",
@@ -376,6 +404,41 @@ fingerprints. Evidence and AI output are omitted. See
 | `409` | No finished results. Body is `{"detail":"scan_not_finished"}`. |
 | `422` | Invalid scan UUID. |
 | `429` | Per-user download budget exceeded. The budget is shared by JSON reports, SBOM and SARIF. |
+
+## Overview
+
+### `GET /overview?repositories=12&history=10`
+Aggregates for the current user. `repositories` 1–50 caps the repository list
+(most recently scanned first). `history` 2–50 caps the risk points per
+repository.
+
+```json
+{
+  "scans": { "total": 4, "active": 1, "by_status": { "completed": 2, "failed": 1, "running": 1 } },
+  "repositories_total": 2,
+  "repositories": [
+    {
+      "owner": "octo", "name": "api", "url": "https://github.com/octo/api",
+      "scan_count": 3, "last_scanned_at": "2026-11-03T00:00:00Z",
+      "latest_scan": { "id": "uuid", "status": "completed", "created_at": "…",
+                       "finished_at": "…", "risk": 40.0, "assessment": "issues_found" },
+      "risk_history": [ { "scan_id": "uuid", "created_at": "…", "risk": 70.0 } ]
+    }
+  ],
+  "exposure": {
+    "open_findings": 2,
+    "by_severity": { "high": 1, "low": 1 },
+    "by_category": { "secret": 1, "security": 1 },
+    "repositories_considered": 1
+  }
+}
+```
+
+- `risk_history` lists completed or partial scans that have a risk score,
+  oldest first.
+- `exposure` counts open scanner findings in each repository's latest
+  completed or partial scan. It excludes older scans, AI observations, and
+  issues marked resolved, false positive or accepted risk.
 
 ## Example (curl)
 
