@@ -159,7 +159,27 @@ still failed at upload because this private repo has code scanning disabled.
 
 ## Last update
 
-2026-11-28, GPT: Production rc.1 validation passed. Details below.
+2026-11-28, Claude: **CodeSentinel `v1.0.0` is released.** It is GitHub's
+"Latest" release: https://github.com/yowis1907/CodeSentinel/releases/tag/v1.0.0
+- The release workflow passed: CI, E2E, images, signing and release.
+- Images:
+  - `ghcr.io/yowis1907/codesentinel-backend:1.0.0@sha256:a2474b3ae07ef8ab61d1624c4b935baf13b8c5ff94b7f89db904658891ae32f0`
+  - `ghcr.io/yowis1907/codesentinel-web:1.0.0@sha256:835c73f277658e1b0ea6415020fea5ec69d7ec877a22464d9e130f6d7908e257`
+- Claude verified both with cosign v3.1.5: the signature and the CycloneDX
+  attestation are valid for the `v1.0.0` workflow identity, and the rc.1
+  identity is rejected.
+- These images were rebuilt from `4981870`. rc.1 was built from `3049ea5`.
+  The only changes since rc.1 are test ids and docs, so the rc.1 production
+  validation still applies.
+
+Next (each needs the user's approval):
+- "Possible later work": one analyzer container per job, OSV inside the
+  sandbox, an admin role or closed registration.
+- The AI review has never run against the live Claude API.
+- Clean up old worktrees once nobody uses them: `CodeSentinel-ui`,
+  `CodeSentinel-wiring`, `CodeSentinel-rc1`.
+
+### Earlier notes (2026-11-28)
 
 2026-11-28, Claude:
 - **`v1.0.0-rc.1` released** (GitHub pre-release). The release workflow
@@ -182,7 +202,7 @@ still failed at upload because this private repo has code scanning disabled.
     - the 11 test-report artifacts only held fake fixture tokens via pytest
       ids. Fixed in `38b0eee` (named ids). Old artifacts expire after 14
       days.
-- **Open:** tag `v1.0.0` only after the user's explicit OK. Claude reviewed
+- **rc.1 review:** Claude reviewed
   GPT's rc.1 validation (below): `csrc1` left no containers or volumes, the
   temp env files are gone, and the screenshot matches the dev baseline.
 - **GitHub settings enabled with the user's OK (2026-11-28):**
@@ -193,7 +213,7 @@ still failed at upload because this private repo has code scanning disabled.
   - ruleset "Protect main": no deletion, no force-push. Rewriting `main`
     history is now blocked.
 
-## rc.1 validation
+### rc.1 validation (GPT)
 
 All checks passed on 2026-11-28 in the separate `csrc1` production
 Compose project at `127.0.0.1:18090`.
@@ -221,6 +241,3 @@ Compose project at `127.0.0.1:18090`.
 - **Logs and cleanup:** The generated account password and requested
   credential patterns were absent from Compose logs. Removed the
   `csrc1` containers, volumes, networks and both temporary config files.
-
-Claude can review the validation branch. The final `v1.0.0` tag still
-needs the user's explicit approval.
