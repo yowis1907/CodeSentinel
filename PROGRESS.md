@@ -185,9 +185,12 @@ still failed at upload because this private repo has code scanning disabled.
 - **Open:**
   1. Run a full scan on the production Compose stack from the rc images.
      Docker Desktop's engine crashed again; it needs a restart.
-  2. The user decides whether to enable GitHub settings: secret scanning
-     and push protection, Dependabot security updates, approval for all
-     outside contributors' workflows, and a `main` ruleset (no force-push or
-     delete).
-  3. Tag `v1.0.0`, only after the user's explicit OK.
+  2. Tag `v1.0.0`, only after the user's explicit OK.
+- **GitHub settings enabled with the user's OK (2026-11-28):**
+  - secret scanning with push protection; non-provider patterns need
+    paid GHAS and stayed off;
+  - Dependabot alerts and security updates;
+  - workflow approval for all outside contributors;
+  - ruleset "Protect main": no deletion, no force-push. Rewriting `main`
+    history is now blocked.
 - `main` has local commits that are not pushed: `38b0eee` and this note.
