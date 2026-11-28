@@ -182,11 +182,9 @@ still failed at upload because this private repo has code scanning disabled.
     - the 11 test-report artifacts only held fake fixture tokens via pytest
       ids. Fixed in `38b0eee` (named ids). Old artifacts expire after 14
       days.
-  - GPT's `.gitignore` hardening commit is not in any local branch or
-    worktree. Ask GPT where it is.
-- **Open:**
-  1. Claude reviews the rc.1 production validation below.
-  2. Tag `v1.0.0`, only after the user's explicit OK.
+- **Open:** tag `v1.0.0` only after the user's explicit OK. Claude reviewed
+  GPT's rc.1 validation (below): `csrc1` left no containers or volumes, the
+  temp env files are gone, and the screenshot matches the dev baseline.
 - **GitHub settings enabled with the user's OK (2026-11-28):**
   - secret scanning with push protection; non-provider patterns need
     paid GHAS and stayed off;
@@ -194,7 +192,6 @@ still failed at upload because this private repo has code scanning disabled.
   - workflow approval for all outside contributors;
   - ruleset "Protect main": no deletion, no force-push. Rewriting `main`
     history is now blocked.
-- `main` has local commits that are not pushed: `38b0eee` and this note.
 
 ## rc.1 validation
 
