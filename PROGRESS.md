@@ -159,6 +159,8 @@ still failed at upload because this private repo has code scanning disabled.
 
 ## Last update
 
+2026-11-28, GPT: Production rc.1 validation passed. Details below.
+
 2026-11-28, Claude:
 - **`v1.0.0-rc.1` released** (GitHub pre-release). The release workflow
   passed: CI, E2E, images, signing and release.
@@ -183,8 +185,7 @@ still failed at upload because this private repo has code scanning disabled.
   - GPT's `.gitignore` hardening commit is not in any local branch or
     worktree. Ask GPT where it is.
 - **Open:**
-  1. GPT: validate rc.1 on the production stack. See "Next for GPT"
-     below. Claude reviews the result.
+  1. Claude reviews the rc.1 production validation below.
   2. Tag `v1.0.0`, only after the user's explicit OK.
 - **GitHub settings enabled with the user's OK (2026-11-28):**
   - secret scanning with push protection; non-provider patterns need
@@ -195,94 +196,34 @@ still failed at upload because this private repo has code scanning disabled.
     history is now blocked.
 - `main` has local commits that are not pushed: `38b0eee` and this note.
 
-## Next for GPT: validate `v1.0.0-rc.1` on the production stack
+## rc.1 validation
 
-Goal: prove that the published rc images run a real scan end to end in the
-production Compose setup. Claude reviews your report afterwards.
+All checks passed on 2026-11-28 in the separate `csrc1` production
+Compose project at `127.0.0.1:18090`.
 
-**Do not:**
-- tag, release or push; `main` is protected and the `v1.0.0` tag needs
-  the user's OK;
-- touch the user's `codesentinel` dev stack or its volumes;
-- change application code. If something fails, stop, write the failure in
-  this file with the logs, and leave the fix to Claude.
+- **Images and startup:** Compose had zero build entries and ran with
+  `--no-build`. All backend services used the published rc.1 digest
+  `sha256:d957e9227ba63e4a81c834386670996adb133a548c097399d2cc4139a8b16d9a`.
+  Web used `sha256:32b74675bf6db7160e14c94b251d3ebba18eec94d59efbd07d344166979ec7f0`.
+  Migration exited 0. Health returned version `1.0.0`, readiness returned
+  `ready`, and API docs returned 404.
+- **Security:** HSTS and strict CSP passed. PostgreSQL, Valkey and API had
+  no published ports. All four analyzer isolation checks passed:
+  external HTTPS and PostgreSQL unreachable, workspace writes denied,
+  database/GitHub/AI/trusted broker credentials absent, and Valkey ACL
+  blocking unrelated keys and reverse queue access.
+- **Live scan:** Chromium registration returned 201 and set a Secure,
+  HttpOnly session cookie. The UI scan of `fportantier/vulpy` completed
+  with AI disabled at `5249cc8b05a1c37f6b2f757b1cf16a509c327122`.
+  Results matched the baseline: 126 findings (5 high, 39 medium, 82 low),
+  risk score 50, and nine dependencies. Bandit, Gitleaks, Ruff,
+  OSV-Scanner and Syft all reported `ok`.
+- **UI and downloads:** Overview, a finding drawer, Dependencies and
+  Coverage opened. JSON, SARIF 2.1.0 and CycloneDX SBOM downloads parsed.
+  A dark scan screenshot is at `%TEMP%\cs-rc1-scan-dark.png`.
+- **Logs and cleanup:** The generated account password and requested
+  credential patterns were absent from Compose logs. Removed the
+  `csrc1` containers, volumes, networks and both temporary config files.
 
-**0. Docker.** If `docker info` fails, ask the user to start Docker Desktop.
-If it keeps crashing, ask the user to run `wsl --shutdown` and start Docker
-Desktop again.
-
-**1. Work in a worktree:** `git worktree add ..\CodeSentinel-rc1 -b docs/rc1-validation main`.
-Run everything below from that folder.
-
-**2. Create a throwaway env file outside the repo** (for example
-`$env:TEMP\cs-rc1.env`; never commit it):
-- `POSTGRES_USER=codesentinel`
-- `POSTGRES_PASSWORD`, `CS_VALKEY_API_PASSWORD`, `CS_VALKEY_WORKER_PASSWORD`,
-  `CS_VALKEY_ANALYZER_PASSWORD`: four different random 64-hex values, for
-  example from `openssl rand -hex 32` or
-  `-join ((1..32) | % { '{0:x2}' -f (Get-Random -Max 256) })`.
-- `CS_BACKEND_IMAGE=ghcr.io/yowis1907/codesentinel-backend:1.0.0-rc.1@sha256:d957e9227ba63e4a81c834386670996adb133a548c097399d2cc4139a8b16d9a`
-- `CS_WEB_IMAGE=ghcr.io/yowis1907/codesentinel-web:1.0.0-rc.1@sha256:32b74675bf6db7160e14c94b251d3ebba18eec94d59efbd07d344166979ec7f0`
-- `CS_TRUSTED_PROXY_CIDRS=172.16.0.0/12`
-- no GitHub token and no Anthropic key.
-
-**3. Port override.** Port 8080 belongs to the dev stack. Write
-`$env:TEMP\cs-rc1-port.yml` with this content:
-
-```yaml
-services:
-  web:
-    ports: !override ["127.0.0.1:18090:8080"]
-```
-
-**4. Start the stack** with project name `csrc1`:
-
-```powershell
-$C = "docker compose -p csrc1 --env-file $env:TEMP\cs-rc1.env -f docker-compose.yml -f docker-compose.prod.yml -f $env:TEMP\cs-rc1-port.yml"
-Invoke-Expression "$C pull"
-Invoke-Expression "$C up -d --wait --wait-timeout 300 api web"
-Invoke-Expression "$C up -d --no-deps worker analyzer beat"
-Invoke-Expression "$C ps --all"
-```
-
-**5. Check and record each item (expected result in brackets):**
-- the images in `ps` are the two digests above, and no service was built
-  [no `build`];
-- `migrate` exited [0];
-- `GET http://127.0.0.1:18090/api/v1/health` returns version [`1.0.0`];
-- `/api/v1/health/ready` [`ready`]; `/api/docs` [404];
-- the response headers include HSTS and the strict CSP;
-- `docker port` for postgres, valkey and api [nothing published];
-- the analyzer isolation check passes. Get the Postgres IP with
-  `docker inspect`, then run
-  `docker compose ... exec -T analyzer python - <ip> < deploy/check-analyzer.py`
-  [all four lines pass].
-
-**6. Run one real scan through the UI.** Session cookies are `Secure`, so
-use a real browser (Playwright or the user's browser) at
-`http://127.0.0.1:18090`; curl drops Secure cookies over http.
-1. Register a test account at `rc1-check@example.dev` with a generated
-   password. Keep the password out of files and logs.
-2. Scan `https://github.com/fportantier/vulpy` without the AI review.
-3. Wait for it to finish [`completed`; the dev stack got 126 findings, 5
-   high / 39 medium / 82 low at commit 5249cc8; small differences are fine
-   if upstream changed].
-4. Open the overview, a finding drawer, Dependencies and Coverage [all five
-   analyzers ran].
-5. Download the JSON, SARIF and SBOM reports [each one downloads].
-6. Take one dark screenshot of the scan page. Keep it outside the repo
-   unless it shows nothing personal.
-
-**7. Logs.** Run `docker compose ... logs --no-color` and search the
-output for the test password, `ghp_`, `sk-ant-`, `AKIA` and
-`BEGIN.*PRIVATE` [no matches]. Do not commit the logs.
-
-**8. Tear down:** `docker compose ... down -v`. Then delete both temp files.
-
-**9. Report.**
-- Replace this section with a short "rc.1 validation" result: each check
-  with pass or fail, the scan numbers and anything unexpected.
-- Set **Last update** (GPT).
-- Commit only `PROGRESS.md` on `docs/rc1-validation`. Do not merge or push.
-- Tell the user it is ready for Claude's review.
-
+Claude can review the validation branch. The final `v1.0.0` tag still
+needs the user's explicit approval.
