@@ -12,7 +12,12 @@ JWT = "eyJ" + "hbGciOiJIUzI1NiJ9" + "." + "eyJzdWIiOiIxMjM0In0" + "." + "abcdefg
 PEM = "-----BEGIN RSA PRIVATE KEY-----\nMIIEow\nabc\n-----END RSA PRIVATE KEY-----"
 
 
-@pytest.mark.parametrize("secret", [GH, AWS, SLACK, JWT, PEM, "sk-" + "x" * 40])
+# Named ids keep token-shaped fixtures out of test reports and CI artifacts.
+@pytest.mark.parametrize(
+    "secret",
+    [GH, AWS, SLACK, JWT, PEM, "sk-" + "x" * 40],
+    ids=["github", "aws", "slack", "jwt", "pem", "openai"],
+)
 def test_known_token_formats_are_masked(secret: str) -> None:
     out = redact_text(f"value = {secret} # trailing")
     assert secret not in out
