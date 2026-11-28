@@ -98,10 +98,16 @@ still failed at upload because this private repo has code scanning disabled.
 
 ## Next
 
-- **User action:** fix the GitHub Actions billing or spending limit, then
-  rerun CI and E2E on `main`. Enable code scanning, or make the repo public,
-  so CodeQL and live SARIF upload can be verified
-  ([GitHub code scanning](docs/GITHUB_CODE_SCANNING.md)).
+- **GitHub (2026-11-28):** the repo is now public, so Actions runs again.
+  - `main` at `9db79f1`: CI (backend, frontend, Docker images, prod-like
+    smoke), E2E and CodeQL all passed.
+  - CodeQL reports 0 open alerts. Dependabot reports 0.
+  - GitHub secret scanning is disabled. The user may enable it.
+  - The fix that made CI pass: `docker-compose.prod.yml` repeats
+    `build: !reset null` per service. Older Compose ignores `!reset` that
+    comes through a merge key.
+  - Not yet done: a live SARIF upload from a scanned repository
+    ([GitHub code scanning](docs/GITHUB_CODE_SCANNING.md)).
 - **Tagging `v1.0.0` needs the user's explicit OK.** Do it only after main CI
   is green. Do a dry run with `v1.0.0-rc.1` first, following
   `docs/RELEASE_CHECKLIST.md`. Keyless signing writes the repository name to
@@ -153,15 +159,13 @@ still failed at upload because this private repo has code scanning disabled.
 
 ## Last update
 
-2026-11-28, Claude: Merged GPT's `feat/console-wiring` into `main`. It is not
-pushed. Claude reran lint, tsc, 38 unit tests, build and audit: all green.
-Checked in the live local stack against the real API:
-- the overview shows exposure 5/39/82 for the vulpy scan, matching the scan;
-- finding groups by file match the API totals (126 findings, 50 files).
-GPT reports E2E and axe passing. All of Claude's UI review items are fixed.
+2026-11-28, Claude: The repo is public and CI, E2E and CodeQL on `main`
+are green (`9db79f1`).
 
 Next:
-- the user decides on pushing and on fixing GitHub Actions billing;
-- then the `v1.0.0` release, following `docs/RELEASE_CHECKLIST.md`;
-- larger items from "Possible later work" need the user's approval.
-
+1. The user decides on Sigstore: keyless signing writes the repo name to
+   the public log. The repo is public now, so the cost is low.
+2. Tag `v1.0.0-rc.1` (needs the user's OK).
+3. Verify the release images with cosign.
+4. Run a full scan on the production Compose stack built from the rc images.
+5. Tag `v1.0.0` after another explicit OK.

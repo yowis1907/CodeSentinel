@@ -2,6 +2,17 @@
 .env
 .env.*
 !.env.example
+/.aws/
+/.ssh/
+/.codex/auth.json
+/.claude/.credentials.json
+.netrc
+_netrc
+.pypirc
+*.pem
+*.key
+*.pfx
+*.p12
 
 # --- Python ---
 __pycache__/
