@@ -15,8 +15,9 @@ x-logging: &logging
     max-size: "10m"
     max-file: "5"
 
+# `build: !reset null` is repeated in each service: older Compose versions
+# do not apply `!reset` when it arrives through a YAML merge key.
 x-backend-image: &backend-image
-  build: !reset null
   image: ${CS_BACKEND_IMAGE:?set CS_BACKEND_IMAGE to a released image, ideally pinned by digest}
   pull_policy: missing
   logging: *logging
@@ -37,23 +38,28 @@ services:
 
   migrate:
     <<: *backend-image
+    build: !reset null
     environment: *production-env
 
   api:
     <<: *backend-image
+    build: !reset null
     environment: *production-env
     ports: !reset []
 
   worker:
     <<: *backend-image
+    build: !reset null
     environment: *production-env
 
   beat:
     <<: *backend-image
+    build: !reset null
     environment: *production-env
 
   analyzer:
     <<: *backend-image
+    build: !reset null
     environment:
       CS_ENVIRONMENT: production
 
