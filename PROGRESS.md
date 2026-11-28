@@ -159,21 +159,35 @@ still failed at upload because this private repo has code scanning disabled.
 
 ## Last update
 
-2026-11-28, GPT: Public exposure check found no real credentials in 107 local
-commits reachable from refs or reflogs. Three Gitleaks hits were synthetic
-redaction fixtures. The local database password did not match tracked files
-or commit messages. GitHub's public branch and PR heads were present locally.
-Public issue and PR text had no Gitleaks hits. Nine CI artifacts were listed,
-but download contents and secret scanning settings were not verified (?).
-Local credential paths are now covered by `.gitignore`.
-
-2026-11-28, Claude: The repo is public and CI, E2E and CodeQL on `main`
-are green (`9db79f1`).
-
-Next:
-1. The user decides on Sigstore: keyless signing writes the repo name to
-   the public log. The repo is public now, so the cost is low.
-2. Tag `v1.0.0-rc.1` (needs the user's OK).
-3. Verify the release images with cosign.
-4. Run a full scan on the production Compose stack built from the rc images.
-5. Tag `v1.0.0` after another explicit OK.
+2026-11-28, Claude:
+- **`v1.0.0-rc.1` released** (GitHub pre-release). The release workflow
+  passed: CI, E2E, images, signing and release.
+  - GHCR images are public (anonymous pull works). Digests are in the release
+    notes.
+  - Claude verified both images with cosign v3.1.5 from Windows: the
+    signature and the CycloneDX SBOM attestation are valid for the release
+    workflow identity, and a wrong repository identity is rejected. Both
+    images carry BuildKit SLSA provenance.
+- **Public-repo security audit** (Claude, double check after GPT):
+  - Gitleaks covered all 87 commits on every ref. The only findings are the
+    3 ignored synthetic fixtures.
+  - No local `.env` value, real key format, personal email or local path
+    appears in history. Commits use `Baran <baran@example.com>`.
+  - GitHub side:
+    - 2 closed PRs, no comments, no issues, no repo secrets;
+    - workflow token is read-only by default;
+    - 38 run logs scanned clean;
+    - the 11 test-report artifacts only held fake fixture tokens via pytest
+      ids. Fixed in `38b0eee` (named ids). Old artifacts expire after 14
+      days.
+  - GPT's `.gitignore` hardening commit is not in any local branch or
+    worktree. Ask GPT where it is.
+- **Open:**
+  1. Run a full scan on the production Compose stack from the rc images.
+     Docker Desktop's engine crashed again; it needs a restart.
+  2. The user decides whether to enable GitHub settings: secret scanning
+     and push protection, Dependabot security updates, approval for all
+     outside contributors' workflows, and a `main` ruleset (no force-push or
+     delete).
+  3. Tag `v1.0.0`, only after the user's explicit OK.
+- `main` has local commits that are not pushed: `38b0eee` and this note.
