@@ -159,6 +159,14 @@ still failed at upload because this private repo has code scanning disabled.
 
 ## Last update
 
+2026-11-28, GPT: Public exposure check found no real credentials in 107 local
+commits reachable from refs or reflogs. Three Gitleaks hits were synthetic
+redaction fixtures. The local database password did not match tracked files
+or commit messages. GitHub's public branch and PR heads were present locally.
+Public issue and PR text had no Gitleaks hits. Nine CI artifacts were listed,
+but download contents and secret scanning settings were not verified (?).
+Local credential paths are now covered by `.gitignore`.
+
 2026-11-28, Claude: The repo is public and CI, E2E and CodeQL on `main`
 are green (`9db79f1`).
 

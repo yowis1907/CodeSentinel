@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-11-28
+
+First release. It covers roadmap phases 0–9.
+
 ### Added (console API)
 
 - `GET /api/v1/overview`: scan totals, per-repository risk trends and open
@@ -29,10 +33,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   interactive finding review workflow.
 - Added client-side repository trends, severity distribution and analyzer
   coverage charts using existing API data.
-
-## [1.0.0] - 2026-11-25
-
-First release. It covers roadmap phases 0–9.
 
 ### Added (Phase 9)
 
