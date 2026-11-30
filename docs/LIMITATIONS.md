@@ -72,17 +72,18 @@ fix is implemented and tested.
   Editing a flagged line gives it a new identity, so a previous status such as
   *false positive* does not carry over.
 - Files larger than 1 MB are not scanned for secrets.
-- The analyzer container and its volumes serve multiple scans. A compromised
-  analyzer can read concurrent workspaces or interfere with analyzer results.
-  OSV-Scanner remains in the worker with network access. Native
-  `CS_ANALYZER_MODE=local` is for development and tests.
+- Each isolated analyzer sees only one job's workspace and results. A
+  compromised analyzer can falsify its own results. With rootful Docker,
+  a launcher compromise gives host root. Native `CS_ANALYZER_MODE=local`
+  is for development and tests.
 
 ## Dependencies, SBOM and licenses (Phase 4)
 
-- Dependency analysis needs network access to `api.osv.dev` and
-  `api.deps.dev`. If they are unreachable, the OSV-Scanner analyzer fails and
-  the scan is `partial`.
-- Package names and versions are sent to those services (never source code).
+- Isolated dependency analysis uses an offline PyPI and npm OSV snapshot.
+  A missing snapshot or one older than three days makes coverage partial.
+  Transitive resolution that needs a network is disabled.
+- The trusted worker sends only validated package coordinates to deps.dev.
+  Lookup failures leave licenses unknown and mark coverage partial.
 - Unpinned requirements (`flask>=2`) are checked at the lowest matching
   version; results are `low` confidence and may not match what is installed.
 - Direct/transitive classification is Python-only (requirements, PEP 621,
@@ -106,8 +107,8 @@ fix is implemented and tested.
 
 ## Scope
 
-- Offline analyzer process isolation is proposed in ADR-0017. Current
-  analyzers share the worker's filesystem and network.
+- Isolated analyzer containers require volume-subpath support in Docker
+  Engine 26 or later.
 - Production requires HTTPS termination for secure cookies and HSTS.
 
 - Public GitHub repositories only.

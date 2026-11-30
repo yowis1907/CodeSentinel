@@ -17,7 +17,7 @@ from app.models.dependency import Dependency, DependencyVulnerability, SbomRecor
 from app.models.scan_job import ScanJob
 
 MAX_DEPENDENCIES = 10_000
-LICENSE_SOURCE = "deps.dev via osv-scanner"
+LICENSE_SOURCE = "deps.dev"
 
 
 def _version_key(version: str | None) -> Version | str:

@@ -137,19 +137,36 @@ jobs:
           test -n "$migrate_id"
           test "$(docker inspect --format '{{.State.Status}} {{.State.ExitCode}}' "$migrate_id")" = "exited 0"
           # These services disable the inherited HTTP health check.
-          docker compose up -d --no-build --no-deps worker analyzer beat
-          for service in worker analyzer beat; do
+          CS_DOCKER_SOCKET_GID="$(stat -c %g /var/run/docker.sock)"
+          export CS_DOCKER_SOCKET_GID
+          docker compose up -d --no-build --no-deps worker launcher osv-db beat
+          for service in worker launcher osv-db beat; do
             service_id="$(docker compose ps --quiet "$service")"
             test -n "$service_id"
             test "$(docker inspect --format '{{.State.Running}}' "$service_id")" = true
           done
           db_ip="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(docker compose ps -q postgres)")"
+          valkey_ip="$(docker inspect --format '{{(index .NetworkSettings.Networks (printf "%s_launcher" (index .Config.Labels "com.docker.compose.project"))).IPAddress}}' "$(docker compose ps -q valkey)")"
           test -n "$db_ip"
-          docker compose exec -T analyzer python - "$db_ip" < deploy/check-analyzer.py
+          test -n "$valkey_ip"
+          docker compose exec -T worker python -c '
+          from pathlib import Path
+          for root in (Path("/workspaces"), Path("/results")):
+              for suffix, marker in (("1", "own"), ("2", "other")):
+                  path = root / f"00000000-0000-4000-8000-00000000000{suffix}"
+                  path.mkdir(exist_ok=True)
+                  (path / marker).touch()
+          '
+          docker compose exec -T launcher python - "$db_ip" "$valkey_ip" < deploy/check-analyzer.py
+          docker compose exec -T beat python - <<'PY'
+          from app.workers.celery_app import celery_app
+          schedule = celery_app.conf.beat_schedule["fail-stale-scans"]
+          celery_app.send_task(schedule["task"], **schedule["options"])
+          PY
       - name: Verify container isolation settings
         run: |
           set -euo pipefail
-          for service in postgres valkey migrate api worker analyzer beat web; do
+          for service in postgres valkey migrate api worker launcher osv-db beat web; do
             service_id="$(docker compose ps --all --quiet "$service")"
             test -n "$service_id"
             user="$(docker inspect --format '{{.Config.User}}' "$service_id")"

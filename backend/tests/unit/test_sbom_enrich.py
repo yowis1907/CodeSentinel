@@ -29,9 +29,7 @@ def test_licenses_added_by_normalized_name_and_version() -> None:
     out = enrich_sbom(sbom(), [dep("PyYAML", "5.3.0", ["MIT"]), dep("jinja2", "2.10", ["X"])])
     pyyaml, jinja, _ = out["components"]
     assert pyyaml["licenses"] == [{"license": {"name": "MIT"}}]
-    assert {"name": "codesentinel:license-source", "value": "deps.dev via osv-scanner"} in pyyaml[
-        "properties"
-    ]
+    assert {"name": "codesentinel:license-source", "value": "deps.dev"} in pyyaml["properties"]
     # Existing licenses from Syft are never overwritten.
     assert jinja["licenses"] == [{"license": {"id": "BSD-3-Clause"}}]
     assert out["metadata"]["tools"]["components"][-1]["name"] == "CodeSentinel"

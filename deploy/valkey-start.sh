@@ -17,15 +17,18 @@ password_hash() {
 
 api_hash=$(password_hash "$CS_VALKEY_API_PASSWORD")
 worker_hash=$(password_hash "$CS_VALKEY_WORKER_PASSWORD")
-analyzer_hash=$(password_hash "$CS_VALKEY_ANALYZER_PASSWORD")
-[ "$api_hash" != "$worker_hash" ] && [ "$api_hash" != "$analyzer_hash" ] &&
-    [ "$worker_hash" != "$analyzer_hash" ] || exit 1
+launcher_hash=$(password_hash "$CS_VALKEY_LAUNCHER_PASSWORD")
+beat_hash=$(password_hash "$CS_VALKEY_BEAT_PASSWORD")
+[ "$api_hash" != "$worker_hash" ] && [ "$api_hash" != "$launcher_hash" ] &&
+    [ "$worker_hash" != "$launcher_hash" ] && [ "$beat_hash" != "$launcher_hash" ] &&
+    [ "$beat_hash" != "$api_hash" ] && [ "$beat_hash" != "$worker_hash" ] || exit 1
 
 cat > /tmp/users.acl <<EOF
 user default off
 user api on #$api_hash +ping +select +client|setinfo +client|setname +multi +exec +discard (+incrby +expire +ttl ~rl:*) (+lpush ~celery)
 user worker on #$worker_hash ~* &* +@all -@admin -acl -config -shutdown +client|setinfo +client|setname
-user analyzer on #$analyzer_hash +ping +select +client|setinfo +client|setname (+brpop ~analyzer) (+lpush ~finalize)
+user launcher on #$launcher_hash (+brpop ~launch) (+lpush ~finalize)
+user beat on #$beat_hash +ping +select +client|setinfo +client|setname (+lpush ~celery)
 EOF
-unset CS_VALKEY_API_PASSWORD CS_VALKEY_WORKER_PASSWORD CS_VALKEY_ANALYZER_PASSWORD
+unset CS_VALKEY_API_PASSWORD CS_VALKEY_WORKER_PASSWORD CS_VALKEY_LAUNCHER_PASSWORD CS_VALKEY_BEAT_PASSWORD
 exec valkey-server --save "" --appendonly no --aclfile /tmp/users.acl

@@ -7,12 +7,13 @@ import stat
 import tempfile
 from dataclasses import asdict
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints
 
 from app.analyzers.base import AnalyzerContext
+from app.analyzers.dependency_payload import DependencyPayload
 from app.analyzers.models import (
     AnalyzerResult,
     AnalyzerStatus,
@@ -22,13 +23,15 @@ from app.analyzers.models import (
     Severity,
     normalize_path,
 )
+from app.analyzers.osv import OsvScannerAnalyzer
+from app.analyzers.osv_database import read_snapshot
 from app.analyzers.redaction import redact_text
 from app.analyzers.registry import default_analyzers
 from app.core.config import Settings
 from app.ingestion.inventory import build_inventory
 
-ToolName = Literal["bandit", "gitleaks", "ruff", "syft"]
-OFFLINE_TOOLS: tuple[ToolName, ...] = ("bandit", "gitleaks", "ruff", "syft")
+ToolName = Literal["bandit", "gitleaks", "ruff", "syft", "osv-scanner"]
+OFFLINE_TOOLS: tuple[ToolName, ...] = ("bandit", "gitleaks", "ruff", "syft", "osv-scanner")
 MAX_RESULT_BYTES = 48 * 1024 * 1024
 Text = Annotated[str, StringConstraints(strict=True, max_length=4000)]
 Count = Annotated[int, Field(strict=True, ge=0, le=2_147_483_647)]
@@ -37,7 +40,7 @@ Count = Annotated[int, Field(strict=True, ge=0, le=2_147_483_647)]
 class FindingPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    tool: Literal["bandit", "gitleaks", "ruff"]
+    tool: Literal["bandit", "gitleaks", "ruff", "osv-scanner"]
     category: Category
     severity: Severity
     confidence: Confidence
@@ -66,6 +69,7 @@ class FindingPayload(BaseModel):
                 "bandit": Category.SECURITY,
                 "gitleaks": Category.SECRET,
                 "ruff": Category.QUALITY,
+                "osv-scanner": Category.DEPENDENCY,
             }[tool]
         ):
             raise ValueError("invalid finding category")
@@ -83,6 +87,7 @@ class Artifacts(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     sbom: dict[str, JsonValue] | None = None
+    dependencies: Annotated[list[DependencyPayload], Field(max_length=10_000)] | None = None
 
 
 class ResultPayload(BaseModel):
@@ -101,7 +106,11 @@ class ResultPayload(BaseModel):
         if self.name != tool or len(self.findings) > max_findings:
             raise ValueError("invalid analyzer result")
         sbom = self.artifacts.sbom
-        artifacts = {}
+        artifacts: dict[str, object] = {}
+        if self.artifacts.dependencies is not None:
+            if tool != "osv-scanner":
+                raise ValueError("invalid dependency artifact origin")
+            artifacts["dependencies"] = self.artifacts.dependencies
         if sbom is not None:
             if tool != "syft" or sbom.get("bomFormat") != "CycloneDX":
                 raise ValueError("invalid SBOM")
@@ -131,8 +140,9 @@ class ResultPayload(BaseModel):
 
 
 class ResultFile(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", strict=True)
 
+    schema_version: Literal[2]
     job_id: UUID
     results: dict[ToolName, JsonValue]
 
@@ -154,7 +164,7 @@ def clean_json(value: JsonValue) -> JsonValue:
 
 
 def result_path(settings: Settings, job_id: UUID) -> Path:
-    return settings.results_root / f"{job_id}.json"
+    return settings.results_root / str(job_id) / "result.json"
 
 
 def read_results(settings: Settings, job_id: UUID) -> list[AnalyzerResult]:
@@ -189,22 +199,32 @@ def read_results(settings: Settings, job_id: UUID) -> list[AnalyzerResult]:
     return normalized
 
 
-def analyze(settings: Settings, job_id: UUID) -> None:
-    source = settings.workspace_root / str(job_id) / "src"
+def analyze(settings: Settings, job_id: UUID, *, job_mounts: bool = False) -> None:
+    workspace = settings.workspace_root if job_mounts else settings.workspace_root / str(job_id)
+    path = settings.results_root / "result.json" if job_mounts else result_path(settings, job_id)
+    source = workspace / "src"
     inventory = build_inventory(source, max_file_bytes=settings.max_analyzed_file_bytes)
     context = AnalyzerContext(source, settings, inventory.analyzable_files)
-    results = {
+    results: dict[str, dict[str, Any]] = {
         tool.name: asdict(tool.run(context))
         for tool in default_analyzers()
-        if tool.name in OFFLINE_TOOLS
+        if tool.name in OFFLINE_TOOLS and tool.name != "osv-scanner"
     }
+    snapshot = read_snapshot()
+    osv = (
+        OsvScannerAnalyzer(offline=snapshot).run(context)
+        if snapshot is not None and snapshot.fresh
+        else AnalyzerResult("osv-scanner", AnalyzerStatus.FAILED, error="osv_database_unavailable")
+    )
+    results["osv-scanner"] = asdict(osv)
+    path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(
-        dir=settings.results_root, prefix=f"{job_id}.", delete=False, mode="w", encoding="utf-8"
+        dir=path.parent, prefix=f"{job_id}.", delete=False, mode="w", encoding="utf-8"
     ) as stream:
         temporary = Path(stream.name)
         try:
-            json.dump({"job_id": str(job_id), "results": results}, stream)
+            json.dump({"schema_version": 2, "job_id": str(job_id), "results": results}, stream)
             stream.close()
-            temporary.replace(result_path(settings, job_id))
+            temporary.replace(path)
         finally:
             temporary.unlink(missing_ok=True)

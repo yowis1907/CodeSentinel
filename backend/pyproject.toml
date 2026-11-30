@@ -9,6 +9,7 @@ dependencies = [
     "anthropic>=2.13",
     "argon2-cffi>=23.1",
     "celery[redis]>=5.4",
+    "cvss==3.6",
     "email-validator>=2.2",
     "fastapi>=0.115",
     "httpx>=0.28",

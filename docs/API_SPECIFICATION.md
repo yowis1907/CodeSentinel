@@ -152,7 +152,12 @@ Current user's scans.
   "created_at": "...", "started_at": "...", "finished_at": "..."
 }
 ```
-`coverage.analyzers` has one entry per analyzer. `status` is `ok`, `failed`,
+For isolated scans, `coverage.osv_database_built_at` reports the trusted
+OSV snapshot timestamp when available. Missing or stale snapshots make OSV
+coverage partial. Failed deps.dev lookups appear in the `deps.dev` coverage
+entry and leave the affected licenses unknown.
+
+`coverage.analyzers` has one entry per analyzer or enrichment service. `status` is `ok`, `failed`,
 `timeout` or `skipped`; `error` explains failures, skips and truncation
 (`truncated to N findings`); `dropped` counts findings rejected during
 normalization or cut by the cap. If `coverage.incomplete_analyzers` is

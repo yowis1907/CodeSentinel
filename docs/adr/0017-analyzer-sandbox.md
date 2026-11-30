@@ -1,6 +1,6 @@
 # ADR-0017 — Isolate offline analyzers
 
-- **Status** Accepted (with modifications)
+- **Status** Accepted (with modifications). Superseded in part by ADR-0018.
 - **Date** 2026-11-25
 
 ## Context
@@ -48,7 +48,8 @@ fixed finalize task. Late or missing work is handled by the scan reaper.
 
 Mount workspaces read-only and exchange bounded JSON over a result volume.
 Finalize validates each result, reapplies redaction and derives fingerprints
-on the trusted side. It also runs OSV-Scanner, optional AI review, scoring,
+on the trusted side. ADR-0019 extends the same envelope with a schema version
+and strictly validated OSV dependency records. It also runs OSV-Scanner, optional AI review, scoring,
 persistence and cleanup.
 
 ## Residual risks

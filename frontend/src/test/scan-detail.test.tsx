@@ -51,6 +51,25 @@ describe("scan detail", () => {
     expect(screen.getByText(/risk score is a lower bound/)).toBeInTheDocument();
   });
 
+  it("shows the OSV snapshot date and incomplete license coverage", async () => {
+    const builtAt = "2026-11-26T12:00:00+00:00";
+    const entry = { status: "failed" as const, version: null, findings: 0, duration_ms: 10, dropped: 0 };
+    server.use(http.get(`${API}/scans/s1`, () => HttpResponse.json(scan({
+      status: "partial",
+      coverage: {
+        osv_database_built_at: builtAt,
+        analyzers: {
+          "osv-scanner": { ...entry, error: "osv_database_unavailable" },
+          "deps.dev": { ...entry, error: "license_lookup_unavailable" },
+        },
+      },
+    }))));
+    renderApp("/scans/s1?tab=coverage");
+    expect(await screen.findByText("OSV database missing or stale")).toBeInTheDocument();
+    expect(screen.getByText("Some licenses could not be checked")).toBeInTheDocument();
+    expect(screen.getByText("2026-11-26 UTC")).toHaveAttribute("datetime", builtAt);
+  });
+
   it("filters findings by severity through the API", async () => {
     const queries: string[] = [];
     server.use(

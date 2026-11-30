@@ -20,7 +20,7 @@ from app.ai.review import PROMPT_VERSION, ReviewResult, run_review
 from app.analyzers.base import Analyzer, AnalyzerContext
 from app.analyzers.isolated import read_results, result_path
 from app.analyzers.models import AnalyzerResult, AnalyzerStatus
-from app.analyzers.osv import OsvScannerAnalyzer
+from app.analyzers.osv_enrichment import enrich_osv
 from app.analyzers.registry import default_analyzers
 from app.core.config import Settings
 from app.db.base import utcnow
@@ -255,6 +255,7 @@ def ingest_isolated(
             job.status = ScanStatus.RUNNING.value
             job.started_at = utcnow()
             job.coverage = _ingest(db, job, workspace, github, settings)
+            result_path(settings, job_id).parent.mkdir(parents=True, exist_ok=True)
             _set_progress(db, job, _INGEST_COMPLETE)
             return True
         except (IngestionError, TransientIngestionError) as exc:
@@ -282,9 +283,8 @@ def finalize_isolated(
         try:
             source = workspace / "src"
             inventory = build_inventory(source, max_file_bytes=settings.max_analyzed_file_bytes)
-            context = AnalyzerContext(source, settings, inventory.analyzable_files)
             results = read_results(settings, job_id)
-            results.append(OsvScannerAnalyzer().run(context))
+            database_date = enrich_osv(results, settings.max_findings_per_analyzer)
             _persist(
                 db,
                 job,
@@ -292,7 +292,7 @@ def finalize_isolated(
                 settings,
                 ai_client,
                 results,
-                job.coverage or {},
+                {**(job.coverage or {}), "osv_database_built_at": database_date},
                 inventory.as_dict(),
             )
         except Exception:
@@ -301,7 +301,7 @@ def finalize_isolated(
             _finish(db, job, status=ScanStatus.FAILED, error_code="internal_error")
         finally:
             shutil.rmtree(workspace, ignore_errors=True)
-            _remove_result(result_path(settings, job_id))
+            shutil.rmtree(result_path(settings, job_id).parent, ignore_errors=True)
 
 
 def _remove_result(path: Path) -> None:
@@ -396,7 +396,7 @@ def _reap_workspaces(db: Session, settings: Settings) -> None:
                 ScanStatus.FAILED.value,
                 ScanStatus.CANCELLED.value,
             }:
-                if root == settings.workspace_root:
+                if entry.is_dir() and not entry.is_symlink():
                     shutil.rmtree(entry, ignore_errors=True)
                 else:
                     _remove_result(entry)

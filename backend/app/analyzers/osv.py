@@ -5,7 +5,8 @@ Hardening (ADR-0011, ADR-0012):
   cannot ignore vulnerabilities or packages.
 - ``--no-ignore``: the repository's .gitignore cannot hide lockfiles.
 - ``--no-call-analysis=all``: call analysis may run build scripts (NFR-SEC-1).
-Network use: package names and versions go to api.osv.dev and api.deps.dev.
+Native development uses api.osv.dev and api.deps.dev. The container job
+queries its local database and leaves license enrichment to the worker.
 """
 
 import re
@@ -25,6 +26,7 @@ from app.analyzers.models import (
     Severity,
     normalize_path,
 )
+from app.analyzers.osv_database import Snapshot
 from app.analyzers.process import read_capped, run_tool
 
 CONFIG_PATH = Path(__file__).parent / "config" / "osv-scanner.toml"
@@ -151,6 +153,9 @@ class OsvScannerAnalyzer(Analyzer):
     name = TOOL
     executable = "osv-scanner"
 
+    def __init__(self, *, offline: Snapshot | None = None) -> None:
+        self.offline = offline
+
     def analyze(self, ctx: AnalyzerContext) -> tuple[list[NormalizedFinding], int]:
         source = ctx.source.resolve()
         with tempfile.TemporaryDirectory(prefix="cs-osv-") as tmp:
@@ -167,7 +172,7 @@ class OsvScannerAnalyzer(Analyzer):
                 # Without this, JSON lists only vulnerable packages and the inventory
                 # would be incomplete (found in a real scan).
                 "--all-packages",
-                "--licenses",
+                *(["--offline", "--no-resolve"] if self.offline else ["--licenses"]),
                 "--format",
                 "json",
                 "--output",
@@ -176,7 +181,12 @@ class OsvScannerAnalyzer(Analyzer):
                 "error",
                 str(source),
             ]
-            result = run_tool(argv, cwd=Path(tmp), timeout_s=ctx.settings.analyzer_timeout_s)
+            result = run_tool(
+                argv,
+                cwd=Path(tmp),
+                timeout_s=ctx.settings.analyzer_timeout_s,
+                osv_cache=self.offline.root if self.offline else None,
+            )
             # 0: nothing found, 1: vulnerabilities found, 128: no packages found.
             if result.returncode == 128 or (result.returncode == 0 and not out.exists()):
                 self.artifacts = {"dependencies": []}
@@ -199,10 +209,41 @@ class OsvScannerAnalyzer(Analyzer):
                 dropped += len(res.get("packages") or [])
                 continue
             for pkg in res.get("packages") or []:
+                if (
+                    self.offline
+                    and (pkg.get("package") or {}).get("ecosystem") not in self.offline.ecosystems
+                ):
+                    raise AnalyzerOutputError("offline ecosystem is unsupported")
                 dep, pkg_findings = self._package(pkg, source_file, manifests)
                 dependencies.append(dep)
                 findings.extend(pkg_findings)
-        self.artifacts = {"dependencies": dependencies}
+        if self.offline is not None:
+            self.artifacts = {
+                "dependencies": [
+                    {
+                        key: dep[key]
+                        for key in (
+                            "ecosystem",
+                            "name",
+                            "version",
+                            "manifest_path",
+                            "is_direct",
+                            "scope",
+                            "is_pinned",
+                        )
+                    }
+                    | {
+                        "vulnerability_ids": sorted(
+                            {alert["osv_id"] for alert in dep["vulnerabilities"]}
+                        )
+                    }
+                    for dep in dependencies
+                ]
+            }
+            for finding in findings:
+                finding.details = {}
+        else:
+            self.artifacts = {"dependencies": dependencies}
         return findings, dropped
 
     def _package(
@@ -248,7 +289,7 @@ class OsvScannerAnalyzer(Analyzer):
         )
 
         concern = CONCERN.get(category)
-        if concern is not None:
+        if concern is not None and self.offline is None:
             findings.append(
                 self._license_finding(name, version, licenses, category.value, concern, source_file)
             )

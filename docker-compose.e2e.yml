@@ -21,6 +21,12 @@ services:
     environment: *fixture-env
     volumes:
       - ./frontend/e2e/offline.py:/fixtures/offline.py:ro
+  osv-db:
+    environment:
+      PYTHONPATH: /app
+    networks: !override [default]
+    volumes:
+      - ./frontend/e2e/osv-db.py:/fixtures/osv-db.py:ro
   beat:
     environment: *fixture-env
   web:

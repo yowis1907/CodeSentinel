@@ -90,11 +90,15 @@ def run_tool(
     cwd: Path,
     timeout_s: float,
     max_output_bytes: int = MAX_OUTPUT_BYTES,
+    osv_cache: Path | None = None,
 ) -> ToolResult:
     start = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="cs-tool-") as tmp:
         tmp_dir = Path(tmp)
         out_path, err_path = tmp_dir / "stdout", tmp_dir / "stderr"
+        env = minimal_env(tmp_dir)
+        if osv_cache is not None:
+            env["OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY"] = str(osv_cache)
         with out_path.open("wb") as out, err_path.open("wb") as err:
             proc = subprocess.Popen(  # noqa: S603 - fixed tool path and argument list
                 argv,
@@ -102,7 +106,7 @@ def run_tool(
                 stdin=subprocess.DEVNULL,
                 stdout=out,
                 stderr=err,
-                env=minimal_env(tmp_dir),
+                env=env,
                 shell=False,
                 start_new_session=os.name == "posix",
             )

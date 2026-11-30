@@ -41,7 +41,8 @@ flowchart LR
     W --> DB
     GH -->|TB-3: repository content| W
     W --> WS
-    OSV -->|TB-4| W
+    DEPS[deps.dev] <-->|TB-4| W
+    OSV -->|TB-8| OSVU[OSV updater]
     W -->|TB-5| LLM
 ```
 
@@ -50,9 +51,11 @@ flowchart LR
 | TB-1 | Browser → API | Credentials, session cookie, repository URLs, filters |
 | TB-2 | API → worker | Scan job ID only |
 | TB-3 | GitHub → worker | Attacker-controlled archive and metadata |
-| TB-4 | OSV / PyPI → worker | Advisory and package metadata |
+| TB-4 | Worker ↔ deps.dev | Validated package coordinates and license metadata |
 | TB-5 | Worker → LLM | Redacted excerpts (opt-in); response is untrusted |
-| TB-6 | Analyzer → worker | Result volume and finalize queue carry untrusted data. Validate the actual queue, job UUID, file size and result schemas |
+| TB-6 | Analyzer → worker | Per-job result volume. Validate size, job UUID and versioned schemas. The launcher publishes finalize. |
+| TB-7 | Worker → launcher → Docker | A canonical UUID selects only per-job volume directories. The launcher owns the socket. |
+| TB-8 | OSV storage → updater | Fixed ecosystem archives over HTTPS, validated and published atomically. |
 
 ## 3. Assets
 
@@ -95,9 +98,17 @@ flowchart LR
 | T-ING-11 | D | Tool emits unbounded output or findings | Output size cap; per-analyzer findings cap after merging duplicates | Low |
 | T-ING-12 | T | Repository hides vulnerable dependencies via `osv-scanner.toml` ignores, `.gitignore`d lockfiles or `.syft.yaml` excludes | Our own `--config` / `-c`, `--no-ignore`; tested with hostile fixtures (ADR-0012) | Low |
 | T-ING-13 | E | Dependency tooling executes repository code (OSV-Scanner call analysis runs build scripts) | `--no-call-analysis=all`; no package installation anywhere | Low |
-| T-ING-14 | I | Package names/versions disclosed to third parties (OSV, deps.dev) | Only names and versions, never source; documented | Accepted |
+| T-ING-14 | I | Package names/versions disclosed to deps.dev | Only names and versions, never source; documented | Accepted |
 | T-ING-15 | T | Misleading dependency results from unpinned versions | Unpinned → `low` confidence with an explicit note | Medium |
 | T-ING-16 | T | A fork-network commit is attributed to the wrong repository | Require a branch head in the named repository or ancestry of its default branch tip before downloading an explicit SHA | Low |
+
+### Scan isolation and database updates (TA3, TA4)
+
+| ID | STRIDE | Threat | Mitigation | Residual |
+|----|--------|--------|------------|----------|
+| T-ISO-1 | T/E | Untrusted work request alters the Docker specification | Canonical UUID, fixed container spec, queue-scoped ACLs, project-scoped cleanup | Low |
+| T-ISO-2 | E | Launcher compromise gives access to the Docker socket | Only launcher has the socket. It is read-only, has no repository or result mounts and uses an internal network. Prefer rootless Docker. | High with rootful Docker |
+| T-ISO-3 | T/D | OSV snapshot is poisoned, corrupt, missing or stale | Fixed HTTPS origin, size limits, atomic publication, read-only consumers, fail closed on missing or stale snapshots | Medium |
 
 ### Web application (TA1, TA2)
 
@@ -167,7 +178,7 @@ flowchart LR
 | T-SC-1, T-SC-3 | Locked Python and npm audits, redacted repository history scan, digest-pinned image scanner | Phase 8 |
 | T-SEC-1, T-SEC-2, T-SEC-4 | Offline browser checks DOM, HTTP responses, exports and API/worker logs for a synthetic token | Phase 8 |
 | T-WEB-2 to T-WEB-7 | API and nginx body caps and security headers, password change revokes sessions, per-user write and download throttles | Phase 8 |
-| T-ING-7, T-ING-10 | Internal analyzer network, read-only workspace, restricted broker credential and validated result handoff | ADR-0017 |
+| T-ING-7, T-ING-10, T-ISO-1 to T-ISO-3 | Networkless per-job analyzers, read-only workspace and OSV data, validated result handoff and restricted launcher credential | ADR-0018, ADR-0019 |
 
 Found during Phase 3 implementation: Bandit automatically read a `.bandit` file
 from the scanned repository and skipped tests listed there. A test with a
@@ -187,9 +198,8 @@ not confidentiality).
 
 ## 7. Residual risks accepted for the MVP
 
-- The offline analyzer container serves multiple scans. A compromised
-  analyzer can read concurrent workspaces and tamper with results. OSV-Scanner
-  still parses inputs in the worker with network access.
+- A compromised job can tamper with its own results. Container or kernel
+  escapes remain possible. The launcher has host-wide Docker API access.
 - Prompt injection (T-AI-1) cannot be fully prevented; its impact is limited by
   design.
 - Static analysis has false negatives; a clean result is not proof of security.

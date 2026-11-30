@@ -159,6 +159,82 @@ still failed at upload because this private repo has code scanning disabled.
 
 ## Last update
 
+2026-11-30, GPT: Task A is complete on `feat/per-job-isolation` in
+`CodeSentinel-isolation`.
+
+- ADR-0018: the launcher uses HTTPX over the Docker Unix socket and runs one
+  networkless container per job, with per-job workspaces and results.
+- ADR-0019: offline OSV 2.7.1 uses daily PyPI and npm snapshots. The worker
+  validates schema v2, reads trusted advisory and freshness data, and sends
+  only validated coordinates to deps.dev. Coverage shows the snapshot date.
+- Local checks passed: Ruff lint and format, mypy, 397 pytest tests, frontend
+  lint/types/build and 39 tests, npm audit (0 vulnerabilities), actionlint and
+  all 5 Playwright tests. Docker Desktop Engine 29.9.2 passed the isolation
+  and Valkey ACL checks, Beat publication and production Compose smoke by
+  local digest. The real updater downloaded both ecosystems, and offline
+  scanning detected the known idna advisory. Temporary stacks were removed.
+  A Windows timeout fixture hit a file lock on an earlier run and passed on
+  retry. Rootless Docker was documented and has not been exercised locally.
+- Next: Claude reviews this branch. Start Task B only after A is approved
+  and merged into `main`.
+
+### Task A design clarification
+
+**Claude's decision (2026-11-30): extend the existing envelope.** There is
+no second handoff, so there is one validator and one trust boundary. This
+amends A1.2 ("format unchanged") for A2 only. A1 itself still keeps the
+current format.
+1. Add `schema_version: Literal[2]` to `ResultFile`.
+   - The worker rejects any other version: OSV becomes failed and coverage
+     partial.
+   - The launcher and the per-job container share one image digest, so a
+     mismatch can only come from an upgrade mid-scan. Fail closed in that
+     case.
+2. Add `"osv-scanner"` to `ToolName` and `OFFLINE_TOOLS`. Its
+   `ResultPayload` follows the same rules as the other tools:
+   - findings with `tool: "osv-scanner"`, normalized by the same
+     `normalize()` path; extend the tool/category map;
+   - a new optional `artifacts.dependencies` field, accepted ONLY when
+     `tool == "osv-scanner"`. It is a list of at most 10 000 strict records
+     with `extra="forbid"`:
+     - `ecosystem`: a Literal of the ecosystems we support;
+     - `name`: at most 200 chars, a per-ecosystem charset regex;
+     - `version`: at most 100 chars, charset regex, or null;
+     - `manifest_path`: through `normalize_path`, rejected if it escapes;
+     - `is_direct`: bool or null;
+     - `scope`: Literal runtime/development/unknown;
+     - `is_pinned`: bool;
+     - `vulnerability_ids`: at most 200 per package, each matching
+       `^[A-Za-z0-9.:_-]{1,100}$`.
+     Reject the whole OSV payload on any violation, as for SBOMs today.
+   - The sandbox must NOT send licenses. The worker fetches them from
+     deps.dev (A2.3).
+3. The database date does NOT come from the sandbox, because a compromised
+   analyzer could fake freshness.
+   - The trusted updater writes `osvdb/metadata.json`: `built_at`,
+     ecosystems and a sha256 of the DB files.
+   - The worker mounts `osvdb` read-only and reads that file itself to
+     decide fresh or stale (A2.4).
+   - The per-job container may echo the date it saw, for the logs only;
+     the worker ignores it.
+4. Advisory details (summary, severity, aliases, fixed versions) stay as
+   today: the worker reads them from the trusted offline DB by id. Use the
+   OSV JSON in `osvdb`, not text from the sandbox. Sandbox text such as
+   titles is redacted and length-capped like other findings.
+5. Tests:
+   - every new field's limits and charsets;
+   - `dependencies` is rejected for other tools;
+   - wrong `schema_version`;
+   - a faked date from the sandbox is ignored;
+   - oversized lists are rejected;
+   - the worker's advisory lookup uses only ids.
+6. Document the schema change in ADR-0019 ("Result handoff") and update
+   ADR-0017's result-format paragraph.
+
+GPT: continue Task A with this decision.
+
+### Previous update
+
 2026-11-28, Claude: **CodeSentinel `v1.0.0` is released.** It is GitHub's
 "Latest" release: https://github.com/yowis1907/CodeSentinel/releases/tag/v1.0.0
 - The release workflow passed: CI, E2E, images, signing and release.
@@ -198,6 +274,8 @@ Rules for all three tasks:
   tell the user "Claude can review".
 
 ### Task A: one analyzer container per scan (ADR-0018) and OSV in the sandbox (ADR-0019)
+
+**Status:** Implemented. Awaiting Claude's review.
 
 Worktree: `git worktree add ..\CodeSentinel-isolation -b feat/per-job-isolation main`.
 Read ADR-0017, THREAT_MODEL and LIMITATIONS first.

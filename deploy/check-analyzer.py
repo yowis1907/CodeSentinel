@@ -1,62 +1,89 @@
-"""Run inside the analyzer container used by CI and E2E."""
+"""CI probe. Run from the launcher with two worker-created fixture jobs."""
 
+import os
+import sys
+from uuid import UUID
+
+import httpx
+from redis import Redis
+from redis.exceptions import NoPermissionError
+
+from app.workers.launcher import SOCKET, container_spec, remove
+
+JOB = UUID("00000000-0000-4000-8000-000000000001")
+PROBE = """
 import os
 import socket
 import sys
 from pathlib import Path
 
-import redis
-
-
-def assert_unreachable(host: str, port: int) -> None:
-    try:
-        connection = socket.create_connection((host, port), timeout=2)
-    except OSError:
-        return
-    connection.close()
-    raise AssertionError(f"unexpected network access to port {port}")
-
-
-assert_unreachable("1.1.1.1", 443)
-assert_unreachable("postgres", 5432)
-assert_unreachable(sys.argv[1], 5432)
-print("External HTTPS and PostgreSQL are unreachable")
+for name in ("workspaces", "results"):
+    root = Path("/") / name
+    assert (root / "own").is_file()
+    assert not (root / "other").exists()
+    assert not list(root.glob("00000000-*"))
 
 try:
-    Path("/workspaces/.isolation-check").touch()
+    Path("/workspaces/write").touch()
 except OSError:
     pass
 else:
-    raise AssertionError("workspace is writable")
-print("Workspace writes denied")
+    raise AssertionError("writable workspace")
 
-for key in (
-    "CS_DATABASE_URL",
-    "DATABASE_URL",
-    "POSTGRES_PASSWORD",
-    "CS_GITHUB_TOKEN",
-    "GITHUB_TOKEN",
-    "CS_ANTHROPIC_API_KEY",
-    "ANTHROPIC_API_KEY",
-    "CS_VALKEY_WORKER_PASSWORD",
-    "CS_VALKEY_API_PASSWORD",
-):
-    assert key not in os.environ, f"{key} is present"
-print("Database, GitHub, AI and trusted broker credentials are absent")
-
-client = redis.Redis.from_url(os.environ["CS_REDIS_URL"], socket_connect_timeout=2, socket_timeout=2)
-assert client.ping()
-for command in (
-    ("GET", "rl:isolation-check"),
-    ("SET", "rl:isolation-check", "value"),
-    ("LPUSH", "celery", "value"),
-    ("LPUSH", "analyzer", "value"),
-    ("BRPOP", "finalize", "1"),
-    ("HGET", "unacked", "isolation-check"),
-):
+Path("/results/write").touch()
+assert not Path("/var/run/docker.sock").exists()
+assert not any(key.startswith(("CS_VALKEY_", "CS_REDIS", "CS_GITHUB", "CS_ANTHROPIC",
+                               "CS_DATABASE", "POSTGRES")) for key in os.environ)
+for host, port in (("1.1.1.1", 443), (sys.argv[1], 5432), (sys.argv[2], 6379)):
     try:
-        client.execute_command(*command)
-    except redis.exceptions.NoPermissionError:
-        continue
-    raise AssertionError(f"ACL permitted {command[0]} on {command[1]}")
-print("Valkey ACL denies unrelated keys and reverse queue access")
+        socket.create_connection((host, port), timeout=2).close()
+    except OSError:
+        pass
+    else:
+        raise AssertionError("analyzer reached a forbidden destination")
+"""
+
+
+def check_acl() -> None:
+    with Redis.from_url(os.environ["CS_REDIS_URL"], lib_name=None, lib_version=None) as redis:
+        for args in (
+            ("PING",),
+            ("GET", "unrelated"),
+            ("BRPOP", "finalize", 1),
+            ("LPUSH", "launch", "ignored"),
+            ("LPUSH", "celery", "ignored"),
+            ("BRPOP", "launch", "celery", 1),
+            ("LRANGE", "launch", 0, -1),
+        ):
+            try:
+                redis.execute_command(*args)
+            except NoPermissionError:
+                pass
+            else:
+                raise AssertionError(f"unexpected launcher permission for {args[0]}")
+
+
+def main() -> None:
+    check_acl()
+    spec = container_spec(JOB, os.environ["CS_LAUNCHER_IMAGE"], os.environ["CS_COMPOSE_PROJECT"])
+    # Substitute a fixed CI probe for the scanner while using its actual isolation settings.
+    spec["Cmd"] = ["python", "-c", PROBE, *sys.argv[1:]]
+    with httpx.Client(
+        base_url="http://docker/v1.45",
+        transport=httpx.HTTPTransport(uds=SOCKET),
+        timeout=15,
+    ) as engine:
+        response = engine.post("/containers/create", json=spec)
+        response.raise_for_status()
+        container = response.json()["Id"]
+        try:
+            engine.post(f"/containers/{container}/start").raise_for_status()
+            response = engine.post(f"/containers/{container}/wait")
+            response.raise_for_status()
+            assert response.json()["StatusCode"] == 0, "analyzer isolation probe failed"
+        finally:
+            remove(engine, container)
+
+
+if __name__ == "__main__":
+    main()

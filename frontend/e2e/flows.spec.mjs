@@ -100,7 +100,9 @@ test("scans, reviews, exports and enforces ownership without leaking the fixture
   const title = await disclosure.innerText();
   const reviewed = before.runs[0].results.find(({ message }) => message.text === title);
   expect(reviewed?.ruleId).toMatch(/^gitleaks\//);
-  expect((await download(page, "Download JSON report")).scan.status).toBe("completed");
+  const report = await download(page, "Download JSON report");
+  expect(report.scan.status).toBe("completed");
+  expect(report.findings.some(({ rule_id }) => rule_id === "GHSA-jjg7-2v4v-x38h")).toBe(true);
   expect((await download(page, "Download SBOM")).bomFormat).toBe("CycloneDX");
 
   await disclosure.click();
@@ -131,10 +133,10 @@ test("scans, reviews, exports and enforces ownership without leaking the fixture
   }
   expect(checked.length).toBeGreaterThan(0);
   expect((await Promise.all(checked)).some(Boolean), "fixture token in an API response").toBe(false);
-  expect(docker(["logs", "--no-color", "api", "worker", "analyzer"]).includes(fixtureToken), "fixture token in service logs").toBe(false);
+  expect(docker(["logs", "--no-color", "api", "worker", "launcher"]).includes(fixtureToken), "fixture token in service logs").toBe(false);
   const scanId = new URL(scanUrl).pathname.split("/").at(-1);
   docker(["exec", "-T", "worker", "sh", "-c",
-    'test ! -e "/workspaces/$1" && test ! -e "/results/$1.json"', "check-cleanup", scanId]);
+    'test ! -e "/workspaces/$1" && test ! -e "/results/$1"', "check-cleanup", scanId]);
 });
 
 test("redirects an expired server session to sign-in", async ({ page }) => {
