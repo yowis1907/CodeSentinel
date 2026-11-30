@@ -172,14 +172,275 @@ still failed at upload because this private repo has code scanning disabled.
   The only changes since rc.1 are test ids and docs, so the rc.1 production
   validation still applies.
 
-Next (each needs the user's approval):
-- "Possible later work": one analyzer container per job, OSV inside the
-  sandbox, an admin role or closed registration.
-- The AI review has never run against the live Claude API.
+Next: the user approved Tasks A, B and C on 2026-11-30. See "Next for
+GPT" below. Also:
 - Clean up old worktrees once nobody uses them: `CodeSentinel-ui`,
   `CodeSentinel-wiring`, `CodeSentinel-rc1`.
 
-### Earlier notes (2026-11-28)
+## Next for GPT: approved work after v1.0.0 (Claude's specs)
+
+The user approved these on 2026-11-30. GPT implements them and Claude
+reviews. Do them in order: **A, then B, then C**. Report after each one
+and wait for Claude's review before starting the next. Claude made every
+design decision below. If a decision is technically impossible, stop and
+write the reason here; do not switch to another design.
+
+Rules for all three tasks:
+- Work in a separate worktree. Never merge, push or tag; `main` is
+  protected and Claude merges.
+- Follow `AGENTS.md`: tests for failure and security cases, plus docs, the
+  changelog and an ADR.
+- When done, run every check:
+  - backend: ruff, ruff format --check, mypy, pytest;
+  - frontend: lint, tsc, test, build, npm audit;
+  - E2E and the prod-compose smoke.
+  Then update this file (**Last update**: GPT), commit on the branch and
+  tell the user "Claude can review".
+
+### Task A: one analyzer container per scan (ADR-0018) and OSV in the sandbox (ADR-0019)
+
+Worktree: `git worktree add ..\CodeSentinel-isolation -b feat/per-job-isolation main`.
+Read ADR-0017, THREAT_MODEL and LIMITATIONS first.
+
+**Problem.** The long-lived ADR-0017 analyzer runs every job in one
+container. A compromised scanner could tamper with later jobs' results.
+
+**A1. ADR-0018 (Accepted, Claude): per-job containers through a launcher**
+1. New `launcher` service on the backend image (for example
+   `python -m app.workers.launcher`):
+   - It is the ONLY service with Docker API access
+     (`/var/run/docker.sock`).
+   - It never reads, extracts or parses repository content.
+   - Valkey user `launcher`: only `brpop ~launch` and `lpush ~finalize`.
+     Validate messages like FinalizeTransport: a single UUID only, rebuild
+     the message, size limit. Only the worker may `lpush ~launch`.
+   - The container spec is FIXED in code. No external value can choose the
+     image, command, mounts or network. The spec:
+     - image: the launcher's own image digest (from env; a digest is
+       required in production);
+     - command: the fixed analyzer entry point with the job UUID as its
+       only argument;
+     - non-root user, read-only rootfs, tmpfs `/tmp`, cap_drop ALL,
+       no-new-privileges;
+     - CPU, memory and pids limits as in ADR-0017;
+     - `network_mode: none`: no internet, no Valkey, no DB;
+     - mounts: only the `<job_id>` subpath of the workspaces volume
+       (read-only) and only the `<job_id>` subpath of the results volume
+       (writable), using Docker volume subpath
+       (`VolumeOptions.Subpath`, Engine 26+);
+     - minimal env and no credentials;
+     - label `codesentinel.job=<uuid>`;
+     - no auto-remove: the launcher waits, records the exit code and
+       duration, then removes the container. On timeout it kills and
+       removes it. At startup it removes orphaned labelled containers.
+   - After the run it pushes the UUID to `finalize`. The worker's finalize
+     validation and state guard stay unchanged.
+2. Remove the long-lived `analyzer` service. Move the analyzer code to the
+   new entry point. The result file format and worker-side validation stay
+   the same.
+3. `CS_ANALYZER_MODE=local` stays for dev and tests. Isolated mode uses the
+   launcher, and production still requires isolated mode.
+4. Docker client: either the pinned Python Docker SDK (`docker`) or the
+   Engine API over the unix socket with httpx. Explain the choice in the ADR.
+5. Write the residual risk in the ADR: a compromised launcher means host
+   root. Mitigations:
+   - its only input is a validated UUID;
+   - it has no internet;
+   - it runs read-only;
+   - DEPLOYMENT recommends rootless Docker. Add that section.
+   Mark ADR-0017 "Superseded in part by ADR-0018".
+
+**A2. ADR-0019 (Accepted, Claude): OSV-Scanner in the sandbox**
+1. New trusted, networked `osv-db` updater: a beat task or its own service.
+   It never sees repository content. Once a day it downloads the OSV
+   offline database (at least PyPI; npm if feasible) into an `osvdb`
+   volume. Download to a temp dir, then rename atomically.
+2. The per-job container mounts `osvdb` read-only and runs OSV-Scanner
+   offline. VERIFY the flags with `--help` of the pinned 2.7.1 binary; do
+   not guess them.
+3. Licenses: the sandbox cannot reach deps.dev. The worker queries deps.dev
+   using only (ecosystem, name, version) from the analyzer's package list.
+   It never opens repository files.
+   - Validate names and versions strictly (length and charset).
+   - Add a timeout, a response-size limit and a cache.
+   - If deps.dev is unreachable, the license is "unknown" and coverage is
+     marked partial.
+4. A missing or stale database (older than 3 days) means OSV reports
+   skipped/failed. Coverage shows the database date, and the risk model's
+   "analysis incomplete" logic applies. Never report "clean" on stale data.
+5. Remove the networked OSV run from the worker.
+
+**Tests (A)**
+- Launcher:
+  - rejects every non-UUID message;
+  - no field of the container spec can be changed from outside (snapshot
+    test the spec);
+  - kills and removes on timeout;
+  - cleans up orphans;
+  - its ACL denies everything except launch and finalize.
+- Real Docker integration (must run in CI): a per-job container
+  - cannot see another job's workspace or results;
+  - cannot reach the internet, Valkey or Postgres;
+  - cannot write its workspace.
+  Update `deploy/check-analyzer.py` to match.
+- OSV:
+  - the offline DB finds a known vulnerable package;
+  - a missing or stale DB makes coverage partial;
+  - when deps.dev is down, licenses are "unknown";
+  - deps.dev requests carry only package coordinates.
+- E2E stays green; adapt the launcher for the e2e compose file if needed.
+- Update the CI smoke and isolation checks for the new service list. Every
+  service stays non-root, read-only and cap_drop ALL. Document the group or
+  permission needed for socket access.
+
+**Docs (A):**
+- ADR-0018 and ADR-0019;
+- ARCHITECTURE;
+- THREAT_MODEL (new threats: launcher, socket, osv-db poisoning);
+- LIMITATIONS (update the cross-job and OSV items);
+- DEPLOYMENT (rootless Docker, the `osvdb` volume, the egress list);
+- CHANGELOG `[Unreleased]`.
+
+### Task B: admin role and registration approval (ADR-0020)
+
+Worktree: `git worktree add ..\CodeSentinel-admin -b feat/admin-approval main`.
+Start it after A is merged, so alembic keeps a single head. Read ADR-0004,
+THREAT_MODEL and DATABASE_DESIGN first.
+
+**What the user asked for.** New sign-ups start as pending. Admins get a
+notification. When an admin approves, the account opens.
+
+1. **Data:**
+   - `users.role` ('user' | 'admin', default 'user') and
+     `users.approval_status` ('pending' | 'approved' | 'rejected'), each
+     with a CHECK constraint.
+   - The migration marks existing users 'approved' and makes nobody an
+     admin automatically.
+   - New table `notifications`: id, recipient_user_id, kind,
+     subject_user_id, created_at, read_at.
+   - New append-only table `account_review_events`: user_id,
+     actor_admin_id, action (approve/reject), reason, created_at.
+   - Review the autogenerated migration (CHECK constraints are not
+     autogenerated) and update DATABASE_DESIGN.
+2. **Register:**
+   - `POST /auth/register` creates a 'pending' user, opens NO session and
+     returns `202 {"status": "pending_approval"}`.
+   - In the same transaction it adds a notification for every active admin.
+   - If SMTP is configured (`CS_SMTP_HOST/PORT/USER/PASSWORD/FROM`, STARTTLS
+     required), a Celery task emails the admins. A failed email never
+     blocks registration.
+   - The email only says that there is a new access request, with a link
+     built from `CS_PUBLIC_BASE_URL`. The requester's address appears only
+     in the app, never in the email.
+   - The SMTP password is a SecretStr and is never logged.
+3. **Login:**
+   - A pending or rejected user with the correct password gets 403
+     `account_pending` / `account_rejected`, and no session.
+   - A wrong password always gives the same generic 401.
+   - Existing rate limits still apply.
+4. **Admin API** (admins only; 403 for non-admins, 401 when signed out):
+   - `GET /admin/registrations?status=pending|approved|rejected`, paginated;
+   - `POST /admin/registrations/{id}/approve`;
+   - `POST /admin/registrations/{id}/reject` with a required reason of at
+     most 500 chars.
+   Rules:
+   - CSRF is required, plus a new rate limit `admin-review`;
+   - lock the row (FOR UPDATE) and make it idempotent;
+   - 409 if the request was already decided;
+   - an admin cannot reject themselves;
+   - write every decision to `account_review_events`;
+   - mark the related notifications read for all admins.
+   Notifications API:
+   - `GET /notifications`: own notifications, paginated;
+   - `POST /notifications/{id}/read`;
+   - another user's notification gives 404.
+5. **First admin:**
+   - CLI `python -m app.cli create-admin --email ...`. It reads the password
+     from stdin, or generates a strong one and prints it ONCE.
+   - CLI `promote-admin --email ...`.
+   - Document `docker compose run --rm api ...` in DEPLOYMENT.
+   - With no admin, sign-ups stay pending, and the API logs one warning at
+     startup.
+6. **Cleanup:** beat deletes pending sign-ups older than 30 days
+   (configurable).
+7. **Frontend** (API calls in `src/api`, MSW tests for every screen):
+   - after sign-up, an "awaiting admin approval" screen; pending and
+     rejected messages at sign-in;
+   - a top-bar bell: unread count badge announced via aria-live, polled
+     every 30 s, with a dropdown list;
+   - for admins, an "Access requests" page in the rail:
+     - pending, approved and rejected tabs;
+     - an approve confirmation dialog;
+     - a required reason for reject;
+     - success and error toasts;
+     - motion that follows the existing system and respects reduced motion;
+   - non-admins never see that page in the nav, and a direct URL shows a
+     403 screen.
+
+**Tests (B):**
+- pending and rejected users cannot sign in or get a session;
+- a wrong password always gives the generic 401;
+- non-admins get 403 on admin endpoints;
+- requests without CSRF are rejected;
+- a second decision gives 409;
+- an admin cannot reject themselves;
+- another user's notification gives 404;
+- the email body holds neither the requester's address nor any secret;
+- an SMTP failure does not block registration;
+- after the migration, old users are approved;
+- the CLI creates and promotes admins;
+- E2E: register → the admin sees the bell → approves → the user signs in;
+  the reject flow too.
+
+**Docs (B):**
+- ADR-0020;
+- API_SPECIFICATION;
+- THREAT_MODEL (admin account takeover, enumeration through
+  notifications);
+- LIMITATIONS (replace the "open registration" item);
+- DEPLOYMENT (first admin, SMTP);
+- CHANGELOG.
+
+### Task C: AI review against the live Claude API
+
+Branch `test/live-ai-review` in its own worktree. Read ADR-0007, ADR-0014
+and `backend/app/ai/` first.
+
+**Precondition.** The user puts `CS_ANTHROPIC_API_KEY` into the local
+`.env` THEMSELVES. Never ask for the key, print it, log it, write it to
+any file or commit, or pass it as a command-line argument. If it is
+missing, stop and ask the user to add it.
+
+1. Check the code against the current Anthropic Python SDK and API docs:
+   - model id `claude-opus-5-5`;
+   - thinking: newer models use `thinking: {type: "adaptive"}`, and
+     `budget_tokens` returns 400;
+   - effort and structured output;
+   - streaming for long requests;
+   - error types.
+   Fix any stale usage, with tests.
+2. Add a live test marked `@pytest.mark.live_ai`. It is skipped without a
+   key and never runs in CI. Fixture: one Bandit finding and one fake
+   secret finding. Assert:
+   - the request body contains no secret finding and no secret value, only
+     short redacted excerpts. Capture the body in memory; never write it to
+     disk;
+   - the response parses against the schema;
+   - the output is labelled unverified and not scored;
+   - timeout and max-token limits apply;
+   - token usage is logged, but content is not.
+3. Run one end-to-end check on the local stack: a vulpy scan with "Add an
+   AI review" on. Check that the AI panel is shown, is separate from the
+   findings and is labelled unverified. Check that the container logs hold
+   neither the key nor code content.
+4. Cost: one live test and one E2E scan; do not repeat them. Report the
+   total token usage.
+5. Record the model, latency, tokens and issues here. Update the
+   LIMITATIONS item "never tested against the live API". Add a CHANGELOG
+   entry.
+
+
+## Earlier notes (2026-11-28)
 
 2026-11-28, Claude:
 - **`v1.0.0-rc.1` released** (GitHub pre-release). The release workflow
