@@ -183,8 +183,8 @@ still failed at upload because this private repo has code scanning disabled.
   lint, tsc, 39 tests and the build. All green.
 - The launcher spec, UUID parsing, Valkey ACLs, subpath mounts and the
   schema-v2 validation match the specs. Sandbox advisory ids must match the
-  package name. Task A is not pushed yet; GitHub CI must still pass after
-  the push.
+  package name. Pushed at `5522d7d`; GitHub CI (including Docker isolation),
+  E2E and CodeQL all passed.
 - Small follow-ups for GPT, to do at the start of Task B as a separate first
   commit:
   1. Launcher `HostConfig.MemorySwap` = `Memory`, so no extra swap.
