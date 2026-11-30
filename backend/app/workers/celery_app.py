@@ -1,5 +1,7 @@
 """Celery application (ADR-0003). Job state lives in PostgreSQL, not in Celery."""
 
+import logging
+
 from celery import Celery
 from kombu.entity import Exchange, Queue
 
@@ -44,9 +46,17 @@ celery_app.conf.update(
     },
     worker_hijack_root_logger=False,
     beat_schedule={
-        "fail-stale-scans": {"task": "scans.fail_stale", "schedule": 300.0},
+        "fail-stale-scans": {
+            "task": "scans.fail_stale",
+            "schedule": 300.0,
+            # The worker declares the queue. Beat may only publish to it.
+            "options": {"declare": []},
+        },
     },
     imports=["app.workers.tasks"],
 )
 
 configure_logging(settings.log_level)
+# Dependency coordinates are scanner output and must stay out of client logs.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)

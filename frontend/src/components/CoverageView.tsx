@@ -5,7 +5,8 @@ const ANALYZER_PURPOSE: Record<string, string> = {
   bandit: "Python security patterns",
   gitleaks: "Hardcoded secrets",
   ruff: "Python code quality",
-  "osv-scanner": "Known vulnerable dependencies and licenses",
+  "osv-scanner": "Known vulnerable dependencies",
+  "deps.dev": "Dependency licenses",
   syft: "Software bill of materials",
 };
 
@@ -22,6 +23,8 @@ const SKIP_REASON: Record<string, string> = {
   invalid_output: "unreadable output",
   output_too_large: "output too large",
   timeout: "time limit reached",
+  osv_database_unavailable: "OSV database missing or stale",
+  license_lookup_unavailable: "Some licenses could not be checked",
 };
 
 export function CoverageView({ scan }: { scan: Scan }) {
@@ -53,7 +56,17 @@ export function CoverageView({ scan }: { scan: Scan }) {
                   {status.text}
                   {a.error && <p className="text-xs text-muted">{SKIP_REASON[a.error] ?? a.error}</p>}
                 </div>
-                <div className="mt-1 text-xs text-muted">{a.findings} findings</div>
+                {name === "osv-scanner" && scan.coverage.osv_database_built_at && (
+                  <p className="mt-1 text-xs text-muted">
+                    Database updated{" "}
+                    <time dateTime={scan.coverage.osv_database_built_at}>
+                      {scan.coverage.osv_database_built_at.slice(0, 10)} UTC
+                    </time>
+                  </p>
+                )}
+                {name !== "deps.dev" && (
+                  <div className="mt-1 text-xs text-muted">{a.findings} findings</div>
+                )}
               </article>
             );
           })}

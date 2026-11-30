@@ -57,7 +57,15 @@ services:
     build: !reset null
     environment: *production-env
 
-  analyzer:
+  launcher:
+    <<: *backend-image
+    build: !reset null
+    environment:
+      CS_ENVIRONMENT: production
+
+      CS_LAUNCHER_IMAGE: ${CS_BACKEND_IMAGE:?set CS_BACKEND_IMAGE to a digest-pinned released image}
+
+  osv-db:
     <<: *backend-image
     build: !reset null
     environment:

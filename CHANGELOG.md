@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Run each scan in a separate networkless analyzer container with per-job
+  workspace and results mounts (ADR-0018).
+- Run OSV-Scanner offline against a refreshed advisory snapshot and enrich
+  licenses from validated package coordinates (ADR-0019).
+
 ## [1.0.0] - 2026-11-28
 
 First release. It covers roadmap phases 0–9.

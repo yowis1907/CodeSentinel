@@ -10,8 +10,8 @@ from typing import Any
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-BACKEND_SERVICES = ("migrate", "api", "worker", "beat", "analyzer")
-LONG_RUNNING = ("postgres", "valkey", "api", "worker", "beat", "analyzer", "web")
+BACKEND_SERVICES = ("migrate", "api", "worker", "beat", "launcher", "osv-db")
+LONG_RUNNING = ("postgres", "valkey", "api", "worker", "beat", "launcher", "osv-db", "web")
 BASE_ENV = {
     "POSTGRES_USER": "codesentinel",
     "POSTGRES_PASSWORD": "test-only",
@@ -67,11 +67,16 @@ def test_production_mode_everywhere(services: dict[str, Any]) -> None:
         assert services[name]["environment"]["CS_COOKIE_SECURE"] == "true", name
 
 
-def test_analyzer_stays_isolated_without_credentials(services: dict[str, Any]) -> None:
-    analyzer = services["analyzer"]
-    assert set(analyzer["networks"]) == {"analyzer"}
+def test_launcher_stays_isolated_without_upstream_credentials(services: dict[str, Any]) -> None:
+    launcher = services["launcher"]
+    assert set(launcher["networks"]) == {"launcher"}
     leaked = {"CS_DATABASE_URL", "CS_GITHUB_TOKEN", "CS_ANTHROPIC_API_KEY", "POSTGRES_PASSWORD"}
-    assert not leaked & set(analyzer["environment"])
+    assert not leaked & set(launcher["environment"])
+    assert {
+        name
+        for name, service in services.items()
+        if any(mount["target"] == "/var/run/docker.sock" for mount in service.get("volumes", []))
+    } == {"launcher"}
 
 
 def test_restart_and_bounded_logs(services: dict[str, Any]) -> None:

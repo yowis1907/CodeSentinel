@@ -10,7 +10,7 @@ exposing it to other people.
 
 ## Requirements
 
-- Linux host with Docker Engine 25+ and Docker Compose 2.24+ (`!reset` support).
+- Linux host with Docker Engine 26+ and Docker Compose 2.24+ (`!reset` support).
 - 4 vCPU, 8 GB RAM and 20 GB free disk. The container limits add up to
   about 6.5 CPUs and 4.7 GB of memory. The worker (2 CPUs, 2 GB) and the
   analyzer (1 CPU, 1 GB) are the largest. The
@@ -24,8 +24,10 @@ exposing it to other people.
 |---------|------|----------------|
 | `web` | nginx: UI and same-origin `/api` proxy | Published on `127.0.0.1:8080` only |
 | `api` | FastAPI | Internal |
-| `worker` | Ingestion, OSV-Scanner, finalization | Internal; outbound HTTPS |
-| `analyzer` | Bandit, Gitleaks, Ruff, Syft (ADR-0017) | `analyzer` network only, no internet |
+| `worker` | Ingestion, licenses, finalization | Internal with outbound HTTPS |
+| `launcher` | Starts and removes one Docker container per scan | Internal broker network and Docker socket |
+| Analyzer job | Bandit, Gitleaks, Ruff, Syft and offline OSV-Scanner | Network disabled |
+| `osv-db` | Daily OSV snapshot refresh into the `osvdb` volume | Outbound advisory HTTPS |
 | `beat` | Periodic tasks (fails stale scans) | Internal |
 | `migrate` | One-shot `alembic upgrade head` | Internal |
 | `postgres` | Database (`pgdata` volume) | Internal |
@@ -54,8 +56,11 @@ openssl rand -hex 32
 | `POSTGRES_PASSWORD` | Yes | — | Database password (random, 32+ characters) |
 | `POSTGRES_DB` | No | `codesentinel` | Database name |
 | `CS_VALKEY_API_PASSWORD` | Yes | — | Valkey `api` user |
-| `CS_VALKEY_WORKER_PASSWORD` | Yes | — | Valkey `worker` user (also used by `beat`) |
-| `CS_VALKEY_ANALYZER_PASSWORD` | Yes | — | Valkey `analyzer` user |
+| `CS_VALKEY_WORKER_PASSWORD` | Yes | — | Valkey `worker` user |
+| `CS_VALKEY_LAUNCHER_PASSWORD` | Yes | — | Valkey `launcher` user |
+| `CS_VALKEY_BEAT_PASSWORD` | Yes | — | Valkey `beat` user |
+| `CS_DOCKER_SOCKET_PATH` | No | `/var/run/docker.sock` | Engine socket on the host |
+| `CS_DOCKER_SOCKET_GID` | Set if needed | `0` | Launcher supplementary group for socket access |
 | `CS_TRUSTED_PROXY_CIDRS` | Recommended | empty | Addresses or CIDRs of the TLS proxy, comma-separated |
 | `CS_GITHUB_TOKEN` | No | empty | GitHub token with **no scopes**; only raises API rate limits |
 | `CS_ANTHROPIC_API_KEY` | No | empty | Enables the opt-in AI review (ADR-0007, ADR-0014) |
@@ -68,7 +73,7 @@ The production override sets these values itself:
 - HSTS on every response;
 - no interactive API docs.
 
-Valkey refuses to start in production unless the three Valkey passwords are
+Valkey refuses to start in production unless the four Valkey passwords are
 distinct, alphanumeric and at least 32 characters long. It also rejects the
 development defaults. Settings in `backend/app/core/config.py` such as scan
 limits and rate limits can be overridden with `CS_<NAME>`. Add them under the
@@ -136,17 +141,38 @@ Session cookies are `Secure`, so the UI works only over HTTPS in production.
   6379, 8000 and 8080 closed on the host firewall. The production override
   publishes only `web`, and only on localhost.
 - **Outbound, from `worker`:** `api.github.com` and `codeload.github.com`
-  (tarballs), `api.osv.dev` and `api.deps.dev` (OSV-Scanner).
+  (tarballs), and `api.deps.dev` (license coordinates).
+- **Outbound, from `osv-db`:** `osv-vulnerabilities.storage.googleapis.com`.
 - **Outbound, from `worker`, only if the AI review is enabled:**
   `api.anthropic.com`.
-- **`analyzer`:** has no outbound access. Its Compose network is `internal`.
-  It reaches only Valkey and two volumes: the workspaces (read-only) and the
-  results.
+- **`launcher`:** uses an internal network to reach Valkey. Only this service
+  mounts the Docker socket.
+- **Analyzer job:** runs with networking disabled and the job's workspace,
+  result directory and offline database mounted.
 
-If you restrict egress with a host firewall, allow only these hosts for the
-Docker bridge networks. OSV-Scanner runs on the networked worker. It parses
-manifests and never executes repository code
-([Limitations](LIMITATIONS.md#analyzers-phase-3)).
+If you restrict egress with a host firewall, allow the upstream destinations
+above. The updater refreshes its named `osvdb` volume on startup and daily.
+It keeps the previous snapshot if downloading either archive fails. The
+launcher may start before the first download completes. Missing snapshots
+and snapshots older than three days make scans partial.
+
+## Docker socket and rootless Engine
+
+Prefer a rootless Docker Engine under a dedicated deployment account. Enable
+its systemd user service and use its Docker context. Set
+`CS_DOCKER_SOCKET_PATH` to that daemon's socket, normally
+`$XDG_RUNTIME_DIR/docker.sock`. The launcher runs as UID 10001 and requires
+read/write permission on the socket itself. Set `CS_DOCKER_SOCKET_GID` to
+the socket's group as mapped into the container user namespace. For a
+rootful daemon, obtain the value with `stat -c %g /var/run/docker.sock`.
+For rootless Docker, the daemon account's primary group normally maps to
+container GID 0. Confirm group access and resource-limit support in the
+rootless context before starting the stack. A compromise of the launcher
+against rootful Docker grants host root.
+
+When upgrading from the long-lived analyzer, wait for running scans to
+finish, remove the old analyzer service with Compose `--remove-orphans`,
+and provide the separate launcher and beat broker passwords.
 
 ## First start
 

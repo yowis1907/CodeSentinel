@@ -7,8 +7,8 @@
 
 CodeSentinel is a modular monolith ([ADR-0001](adr/0001-modular-monolith.md)).
 One Python codebase supplies the FastAPI API, the trusted Celery worker,
-the offline Celery analyzer and the scheduler. PostgreSQL holds persistent
-state and Valkey brokers tasks.
+the analyzer launcher, the one-shot analyzer, the OSV updater and the scheduler.
+PostgreSQL holds persistent state and Valkey brokers tasks.
 
 ```mermaid
 flowchart LR
@@ -17,11 +17,16 @@ flowchart LR
     API -- SQL --> DB[(PostgreSQL)]
     API -- enqueue job ID --> R[(Valkey broker)]
     R --> W[Celery worker]
-    R --> A[Offline Celery analyzer]
-    A -- finalize continuation --> R
+    R --> L[Launcher]
+    L -- isolated job --> A[Networkless analyzer]
+    L -- finalize continuation --> R
+    A -- read-only --> OSVDB[(OSV snapshot)]
+    W -- read-only --> OSVDB
+    UO[OSV database updater] --> OSVDB
     W -- SQL --> DB
     W -- metadata, tarball --> GH[GitHub API / codeload]
-    W -- advisories --> OSV[OSV API]
+    W -- license coordinates --> D[deps.dev]
+    UO -- advisory archives --> OSV[OSV storage]
     W -. opt-in, redacted .-> LLM[LLM provider]
 ```
 
@@ -34,8 +39,10 @@ flowchart LR
 | FastAPI API | Auth, validation, authorization, enqueueing, reads | Trusted |
 | PostgreSQL | Persistent state, integrity constraints | Trusted |
 | Valkey | Message broker, rate-limit counters, per-service ACLs | Trusted, no persistent data |
-| Celery worker | Ingestion, OSV, result validation, scoring, persistence and reaping | Trusted code processing untrusted data |
-| Celery analyzer | Bandit, Gitleaks, Ruff and Syft on the internal broker network | Untrusted output |
+| Celery worker | Ingestion, result and advisory validation, license lookup, scoring and persistence | Trusted code processing untrusted data |
+| Launcher | Starts one fixed Docker container per scan | Trusted with Docker API access |
+| Analyzer job | Bandit, Gitleaks, Ruff, Syft and offline OSV-Scanner | Untrusted output, no network |
+| OSV database updater | Downloads and atomically publishes advisory snapshots | Trusted, no repository access |
 | External tools | Pinned subprocesses with bounded resources | Third-party binaries |
 
 ## 3. Backend module layout
@@ -84,10 +91,10 @@ flowchart TD
     B --> C[Create scan_jobs row<br/>partial unique index blocks duplicates]
     C --> D[Worker: stream tarball<br/>host allowlist, byte cap]
     D --> E[Safe extract<br/>tarfile data filter, file and size caps]
-    E --> F[Publish analyze task]
-    F --> G[Analyzer: Bandit, Gitleaks, Ruff and Syft<br/>read-only workspace]
-    G --> H[Write job JSON and publish finalize task]
-    H --> I[Worker: validate size, schema and job ID<br/>redact, fingerprint, run OSV]
+    E --> F[Publish UUID to launcher]
+    F --> G[Analyze in one networkless container<br/>read-only per-job workspace and OSV snapshot]
+    G --> H[Write result JSON<br/>launcher removes container and publishes finalize]
+    H --> I[Worker: validate results and redact<br/>attach trusted advisories and licenses]
     I --> J{AI opt-in?}
     J -- yes --> K[AI suggestions<br/>redacted, schema-validated]
     J -- no --> L
@@ -160,12 +167,12 @@ scored.
 |-------------|---------|-------|
 | `api.github.com` | Metadata, tarball endpoint | Optional token for rate limits; read-only |
 | `codeload.github.com` | Tarball download (redirect target) | Only allowed redirect host |
-| `api.osv.dev` | Vulnerability data (via OSV-Scanner) | Package names and versions only |
-| `api.deps.dev` | License data (via OSV-Scanner) | Package names and versions only |
+| `osv-vulnerabilities.storage.googleapis.com` | Bulk offline advisory archives | Ecosystem only |
+| `api.deps.dev` | License data (worker) | Package names and versions only |
 | `api.anthropic.com` | Opt-in AI review (Claude) | Only when the user opts in and a key is configured; ≤ 12 redacted excerpts, never secret/dependency/license findings |
 
 ## 9. Deployment
 
-Docker Compose runs `web`, `api`, `worker`, `analyzer`, `beat`, `postgres`
+Docker Compose runs `web`, `api`, `worker`, `launcher`, `osv-db`, `beat`, `postgres`
 and `valkey`, with a one-shot `migrate` service. Containers run as non-root
 with resource limits. Production setup: [DEPLOYMENT.md](DEPLOYMENT.md).

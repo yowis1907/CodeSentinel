@@ -25,6 +25,7 @@ export interface AnalyzerCoverage {
 }
 
 export interface Coverage {
+  osv_database_built_at?: string | null;
   inventory?: {
     total_files: number;
     analyzable_files: number;

@@ -36,12 +36,25 @@ jobs:
         run: |
           sed "s/change-me-to-a-long-random-value/$(openssl rand -hex 24)/" .env.example > .env
           docker compose up -d --build --wait --wait-timeout 180 api web
-          docker compose up -d --no-deps --no-build worker analyzer beat
+          CS_DOCKER_SOCKET_GID="$(stat -c %g /var/run/docker.sock)"
+          export CS_DOCKER_SOCKET_GID
+          docker compose run --rm --no-deps osv-db python /fixtures/osv-db.py
+          docker compose up -d --no-deps --no-build worker launcher beat
       - name: Verify analyzer isolation
         run: |
           db_ip="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(docker compose ps -q postgres)")"
+          valkey_ip="$(docker inspect --format '{{(index .NetworkSettings.Networks (printf "%s_launcher" (index .Config.Labels "com.docker.compose.project"))).IPAddress}}' "$(docker compose ps -q valkey)")"
           test -n "$db_ip"
-          docker compose exec -T analyzer python - "$db_ip" < deploy/check-analyzer.py
+          test -n "$valkey_ip"
+          docker compose exec -T worker python -c '
+          from pathlib import Path
+          for root in (Path("/workspaces"), Path("/results")):
+              for suffix, marker in (("1", "own"), ("2", "other")):
+                  path = root / f"00000000-0000-4000-8000-00000000000{suffix}"
+                  path.mkdir(exist_ok=True)
+                  (path / marker).touch()
+          '
+          docker compose exec -T launcher python - "$db_ip" "$valkey_ip" < deploy/check-analyzer.py
       - name: Playwright
         working-directory: frontend
         run: npm run test:e2e

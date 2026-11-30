@@ -2,19 +2,17 @@ import base64
 import json
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 from uuid import uuid4
 
 import pytest
-from billiard.exceptions import SoftTimeLimitExceeded
 from pydantic import ValidationError
 
 from app.analyzers import isolated
 from app.analyzers.models import AnalyzerStatus
 from app.core.config import Settings
-from app.workers import analyzer_app, tasks
+from app.workers import tasks
 from app.workers.finalize_transport import (
-    FINALIZE_QUEUE,
     FINALIZE_TASK,
     MAX_FINALIZE_MESSAGE_BYTES,
     FinalizeChannel,
@@ -33,15 +31,17 @@ def result() -> dict[str, object]:
     }
 
 
-@pytest.mark.parametrize("problem", ["oversized", "broken", "job_id", "extra"])
+@pytest.mark.parametrize("problem", ["oversized", "broken", "job_id", "extra", "schema_version"])
 def test_invalid_result_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, problem: str) -> None:
     job_id = uuid4()
     settings = Settings(results_root=tmp_path)
     path = isolated.result_path(settings, job_id)
+    path.parent.mkdir()
     bandit = result()
     if problem == "extra":
         bandit["unknown"] = True
     payload = {
+        "schema_version": 1 if problem == "schema_version" else 2,
         "job_id": str(uuid4() if problem == "job_id" else job_id),
         "results": {"bandit": bandit},
     }
@@ -68,8 +68,11 @@ def test_worker_redacts_and_rebuilds_finding(tmp_path: Path) -> None:
             "evidence": "password = 'synthetic-value'",
         }
     ]
-    isolated.result_path(settings, job_id).write_text(
-        json.dumps({"job_id": str(job_id), "results": {"bandit": bandit}}), encoding="utf-8"
+    path = isolated.result_path(settings, job_id)
+    path.parent.mkdir()
+    path.write_text(
+        json.dumps({"schema_version": 2, "job_id": str(job_id), "results": {"bandit": bandit}}),
+        encoding="utf-8",
     )
     finding = isolated.read_results(settings, job_id)[0].findings[0]
     assert finding.evidence == "password = '[REDACTED]'"
@@ -81,30 +84,17 @@ def test_production_requires_isolated_mode() -> None:
         Settings(environment="production", analyzer_mode="local")
 
 
-@pytest.mark.parametrize("error", [None, RuntimeError, SoftTimeLimitExceeded])
-def test_analyzer_continues_to_finalize(
-    monkeypatch: pytest.MonkeyPatch, error: type[Exception] | None
-) -> None:
-    job_id = str(uuid4())
-    run = Mock(side_effect=error)
-    send = Mock()
-    monkeypatch.setattr(analyzer_app, "analyze", run)
-    monkeypatch.setattr(analyzer_app.analyzer_app, "send_task", send)
-    analyzer_app.analyze_scan_task.run(job_id)
-    run.assert_called_once()
-    send.assert_called_once_with(FINALIZE_TASK, args=[job_id], queue=FINALIZE_QUEUE, declare=[])
-
-
 def test_ingest_continues_to_analyzer(monkeypatch: pytest.MonkeyPatch) -> None:
     job_id = str(uuid4())
     ingest = Mock(return_value=True)
-    send = Mock()
+    broker = MagicMock()
+    send = broker.__enter__.return_value.lpush
     monkeypatch.setattr(tasks, "get_settings", lambda: Settings(analyzer_mode="isolated"))
     monkeypatch.setattr(tasks, "get_sessionmaker", Mock())
     monkeypatch.setattr(tasks.scan_runner, "ingest_isolated", ingest)
-    monkeypatch.setattr(tasks.celery_app, "send_task", send)
+    monkeypatch.setattr(tasks.Redis, "from_url", Mock(return_value=broker))
     tasks.run_scan_task.run(job_id)
-    send.assert_called_once_with("scans.analyze", args=[job_id], queue="analyzer")
+    send.assert_called_once_with("launch", job_id)
     ingest.return_value = False
     send.reset_mock()
     tasks.run_scan_task.run(job_id)

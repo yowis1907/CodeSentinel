@@ -4,14 +4,12 @@ import io
 import sys
 import tarfile
 import time
-from pathlib import Path
 from unittest.mock import patch
 
 import httpx
 import uvicorn
 
-from app.analyzers import osv
-from app.analyzers.process import ToolResult
+from app.analyzers import osv_enrichment
 from app.core.config import Settings, get_settings
 from app.ingestion.github import GitHubClient
 from app.workers.celery_app import celery_app
@@ -25,7 +23,7 @@ def archive() -> bytes:
     buffer = io.BytesIO()
     files = {
         "fixture/src/settings.py": f"GITHUB_TOKEN = '{FAKE_TOKEN}'\n",
-        "fixture/requirements.txt": "idna==3.10\n",
+        "fixture/requirements.txt": "idna==3.6\n",
     }
     with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
         for path, text in files.items():
@@ -64,10 +62,8 @@ def offline_init(self: GitHubClient, settings: Settings) -> None:
     original_init(self, settings, transport=httpx.MockTransport(github))
 
 
-def offline_osv(argv: list[str], **_kwargs: object) -> ToolResult:
-    output = Path(argv[argv.index("--output") + 1])
-    output.write_text('{"results":[]}', encoding="utf-8")
-    return ToolResult(0, "", "", 0)
+def offline_licenses(*_args: object) -> tuple[str, ...]:
+    return ("BSD-3-Clause",)
 
 
 if __name__ == "__main__":
@@ -76,7 +72,7 @@ if __name__ == "__main__":
     original_init = GitHubClient.__init__
     with (
         patch.object(GitHubClient, "__init__", offline_init),
-        patch.object(osv, "run_tool", offline_osv),
+        patch.object(osv_enrichment, "lookup_licenses", offline_licenses),
     ):
         if sys.argv[1:] == ["api"]:
             uvicorn.run("app.main:app", host="0.0.0.0", port=8000, proxy_headers=True)  # noqa: S104

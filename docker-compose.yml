@@ -69,10 +69,11 @@ services:
       CS_ENVIRONMENT: ${CS_ENVIRONMENT:-development}
       CS_VALKEY_API_PASSWORD: ${CS_VALKEY_API_PASSWORD:-csDevApi}
       CS_VALKEY_WORKER_PASSWORD: ${CS_VALKEY_WORKER_PASSWORD:-csDevWorker}
-      CS_VALKEY_ANALYZER_PASSWORD: ${CS_VALKEY_ANALYZER_PASSWORD:-csDevAnalyzer}
+      CS_VALKEY_LAUNCHER_PASSWORD: ${CS_VALKEY_LAUNCHER_PASSWORD:-csDevLauncher}
+      CS_VALKEY_BEAT_PASSWORD: ${CS_VALKEY_BEAT_PASSWORD:-csDevBeat}
     volumes:
       - ./deploy/valkey-start.sh:/opt/valkey-start.sh:ro
-    networks: [default, analyzer]
+    networks: [default, launcher]
     user: "999:1000"
     read_only: true
     tmpfs:
@@ -130,6 +131,7 @@ services:
     volumes:
       - workspaces:/workspaces
       - results:/results
+      - osvdb:/osvdb:ro
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -150,7 +152,7 @@ services:
     command: ["celery", "-A", "app.workers.celery_app", "beat", "--loglevel", "INFO", "--schedule", "/tmp/celerybeat-schedule"]
     environment:
       <<: *backend-env
-      CS_REDIS_URL: redis://worker:${CS_VALKEY_WORKER_PASSWORD:-csDevWorker}@valkey:6379/0
+      CS_REDIS_URL: redis://beat:${CS_VALKEY_BEAT_PASSWORD:-csDevBeat}@valkey:6379/0
     depends_on:
       valkey:
         condition: service_healthy
@@ -158,36 +160,35 @@ services:
       disable: true
     restart: unless-stopped
 
-  analyzer:
+  launcher:
     <<: *backend
-    entrypoint: ["celery", "-A", "app.workers.analyzer_app", "worker"]
-    command:
-      - --loglevel=INFO
-      - --concurrency=1
-      - --max-tasks-per-child=1
-      - --without-mingle
-      - --without-gossip
-      - --without-heartbeat
+    command: ["python", "-m", "app.workers.launcher"]
     environment:
       CS_ENVIRONMENT: ${CS_ENVIRONMENT:-development}
-      CS_REDIS_URL: redis://analyzer:${CS_VALKEY_ANALYZER_PASSWORD:-csDevAnalyzer}@valkey:6379/0
-      CS_WORKSPACE_ROOT: /workspaces
-      CS_RESULTS_ROOT: /results
-    networks: [analyzer]
+      CS_REDIS_URL: redis://launcher:${CS_VALKEY_LAUNCHER_PASSWORD:-csDevLauncher}@valkey:6379/0
+      CS_LAUNCHER_IMAGE: codesentinel-backend:dev
+      CS_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:-codesentinel}
+    group_add:
+      - "${CS_DOCKER_SOCKET_GID:-0}"
+    networks: [launcher]
     volumes:
-      - workspaces:/workspaces:ro
-      - results:/results
+      - ${CS_DOCKER_SOCKET_PATH:-/var/run/docker.sock}:/var/run/docker.sock:ro
     depends_on:
       valkey:
         condition: service_healthy
     healthcheck:
       disable: true
-    deploy:
-      resources:
-        limits:
-          cpus: "1.0"
-          memory: 1G
-          pids: 128
+    restart: unless-stopped
+
+  osv-db:
+    <<: *backend
+    command: ["python", "-m", "app.workers.osv_updater"]
+    environment: {}
+    volumes:
+      - osvdb:/osvdb
+    networks: [advisories]
+    healthcheck:
+      disable: true
     restart: unless-stopped
 
   web:
@@ -220,7 +221,9 @@ volumes:
   pgdata:
   workspaces:
   results:
+  osvdb:
 
 networks:
-  analyzer:
+  launcher:
     internal: true
+  advisories:

@@ -2,6 +2,8 @@ from uuid import UUID
 
 from celery import Task
 from kombu.exceptions import OperationalError
+from redis import Redis
+from redis.exceptions import RedisError
 
 from app.ai.client import AnthropicAiClient
 from app.core.config import get_settings
@@ -10,6 +12,7 @@ from app.ingestion.github import GitHubClient
 from app.services import scan_runner
 from app.workers.celery_app import celery_app
 from app.workers.finalize_transport import FINALIZE_TASK
+from app.workers.launcher import LAUNCH_QUEUE
 
 MAX_RETRIES = 2
 RETRY_DELAY_S = 30
@@ -30,7 +33,8 @@ def run_scan_task(self: Task, job_id: str) -> None:
                     final_attempt=self.request.retries >= MAX_RETRIES,
                 )
                 if ready:
-                    celery_app.send_task("scans.analyze", args=[job_id], queue="analyzer")
+                    with Redis.from_url(settings.redis_url.get_secret_value()) as broker:
+                        broker.lpush(LAUNCH_QUEUE, str(UUID(job_id)))
                 return
             scan_runner.run_scan(
                 get_sessionmaker(),
@@ -40,7 +44,7 @@ def run_scan_task(self: Task, job_id: str) -> None:
                 final_attempt=self.request.retries >= MAX_RETRIES,
                 ai_client=ai_client,
             )
-        except (scan_runner.RetryScanError, OperationalError) as exc:
+        except (scan_runner.RetryScanError, OperationalError, RedisError) as exc:
             raise self.retry(exc=exc, countdown=RETRY_DELAY_S) from exc
 
 

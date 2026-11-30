@@ -15,8 +15,6 @@ from app.ai.client import AiResponse
 from app.analyzers.base import Analyzer, AnalyzerContext, AnalyzerOutputError
 from app.analyzers.isolated import result_path
 from app.analyzers.models import (
-    AnalyzerResult,
-    AnalyzerStatus,
     Category,
     Confidence,
     NormalizedFinding,
@@ -283,7 +281,6 @@ def test_isolated_failure_cleans_workspace(
     fake_github: FakeGitHub,
     settings: Settings,
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
     lost: bool,
 ) -> None:
     settings = settings.model_copy(
@@ -306,11 +303,6 @@ def test_isolated_failure_cleans_workspace(
         assert scan_runner.fail_stale_scans(db_session, settings) == 1
         assert job.status == ScanStatus.FAILED.value
     else:
-        monkeypatch.setattr(
-            scan_runner.OsvScannerAnalyzer,
-            "run",
-            lambda _self, _ctx: AnalyzerResult("osv-scanner", AnalyzerStatus.OK),
-        )
         scan_runner.finalize_isolated(factory(db_session), job.id, settings, None)
         assert job.status == ScanStatus.PARTIAL.value
     assert not workspace.exists()
