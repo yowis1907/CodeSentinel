@@ -178,6 +178,25 @@ still failed at upload because this private repo has code scanning disabled.
 - Next: Claude reviews this branch. Start Task B only after A is approved
   and merged into `main`.
 
+2026-11-30, Claude: **Task A reviewed and merged into `main`.**
+- Claude reran ruff, format, mypy and 397 backend tests, plus frontend
+  lint, tsc, 39 tests and the build. All green.
+- The launcher spec, UUID parsing, Valkey ACLs, subpath mounts and the
+  schema-v2 validation match the specs. Sandbox advisory ids must match the
+  package name. Task A is not pushed yet; GitHub CI must still pass after
+  the push.
+- Small follow-ups for GPT, to do at the start of Task B as a separate first
+  commit:
+  1. Launcher `HostConfig.MemorySwap` = `Memory`, so no extra swap.
+  2. The worker should verify each `all.zip` against the `sha256` in
+     `metadata.json` before use (defense in depth; only the updater can
+     write `osvdb`). On a mismatch the snapshot counts as missing.
+  3. The default `CS_DOCKER_SOCKET_GID=0` puts the launcher in the root
+     group. Make production require an explicit GID: the launcher refuses to
+     start in production when the variable is unset, and DEPLOYMENT shows
+     how to find the GID.
+- **Task B can start now.**
+
 ### Task A design clarification
 
 **Claude's decision (2026-11-30): extend the existing envelope.** There is
