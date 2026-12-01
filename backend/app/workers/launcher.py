@@ -66,6 +66,7 @@ def container_spec(job: UUID, image: str, project: str) -> dict[str, Any]:
             "NetworkMode": "none",
             "NanoCpus": 1_000_000_000,
             "Memory": 1024**3,
+            "MemorySwap": 1024**3,
             "PidsLimit": 128,
             "AutoRemove": False,
             "LogConfig": {"Type": "none"},
@@ -154,6 +155,10 @@ def main() -> None:
         r"[^\s@]+@sha256:[0-9a-f]{64}", image
     ):
         raise ValueError("production launcher requires a digest-pinned image")
+    if os.environ.get("CS_ENVIRONMENT") == "production" and not re.fullmatch(
+        r"[0-9]+", os.environ.get("CS_DOCKER_SOCKET_GID", "")
+    ):
+        raise ValueError("production launcher requires an explicit Docker socket GID")
     with (
         httpx.Client(
             base_url="http://docker/v1.45",

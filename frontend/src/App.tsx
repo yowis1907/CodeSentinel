@@ -4,6 +4,8 @@ import { OverviewPage } from "./pages/OverviewPage";
 
 import { Layout } from "./components/Layout";
 import { RequireAuth } from "./components/RequireAuth";
+import { AccessRequestsPage } from "./pages/AccessRequestsPage";
+import { PendingApprovalPage } from "./pages/PendingApprovalPage";
 import { AuthPage } from "./pages/AuthPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { ScanPage } from "./pages/ScanPage";
@@ -15,6 +17,7 @@ export function App() {
       <Routes>
         <Route path="/login" element={<AuthPage mode="login" />} />
         <Route path="/register" element={<AuthPage mode="register" />} />
+        <Route path="/register/pending" element={<PendingApprovalPage />} />
         <Route
           element={
             <RequireAuth>
@@ -23,6 +26,7 @@ export function App() {
           }
         >
           <Route index element={<OverviewPage />} />
+          <Route path="/admin/registrations" element={<AccessRequestsPage />} />
           <Route path="/scans" element={<ScansPage />} />
           <Route path="/scans/:scanId" element={<ScanPage />} />
         </Route>

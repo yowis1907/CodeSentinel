@@ -1,5 +1,6 @@
 import {
   ChevronRight,
+  UserCheck,
   Crosshair,
   LayoutDashboard,
   LogOut,
@@ -13,6 +14,7 @@ import {
 import { useEffect, useRef } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useLogout, useMe } from "../api/hooks";
+import { NotificationBell } from "./NotificationBell";
 import { Brand, useConsole } from "./ConsoleUI";
 
 export function Layout() {
@@ -59,6 +61,11 @@ export function Layout() {
       <NavLink to="/scans" className="control justify-start" onClick={() => navigation.current?.close()}>
         <Crosshair size={17} aria-hidden="true" /> Scans
       </NavLink>
+      {me.data?.role === "admin" && (
+        <NavLink to="/admin/registrations" className="control justify-start" onClick={() => navigation.current?.close()}>
+          <UserCheck size={17} aria-hidden="true" /> Access requests
+        </NavLink>
+      )}
     </nav>
   );
   return (
@@ -98,7 +105,7 @@ export function Layout() {
                 <span aria-current="page">Scan detail</span>
               </>
             ) : (
-              <span aria-current="page">{isScans ? "Scans" : "Overview"}</span>
+              <span aria-current="page">{location.pathname === "/admin/registrations" ? "Access requests" : isScans ? "Scans" : "Overview"}</span>
             )}
           </nav>
           <div className="ml-auto flex items-center gap-2">
@@ -119,6 +126,7 @@ export function Layout() {
             >
               <ThemeIcon size={16} aria-hidden="true" />
             </button>
+            <NotificationBell isAdmin={me.data?.role === "admin"} />
             <details className="relative">
               <summary className="control list-none" aria-label="Account menu">
                 {me.data?.email.slice(0, 1).toUpperCase() ?? "U"}

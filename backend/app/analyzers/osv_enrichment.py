@@ -193,7 +193,7 @@ def enrich_dependencies(
 
 def enrich_osv(results: list[AnalyzerResult], max_findings: int) -> str | None:
     result = next(item for item in results if item.name == "osv-scanner")
-    snapshot = read_snapshot()
+    snapshot = read_snapshot(verify_hashes=True)
     with httpx.Client(timeout=httpx.Timeout(2), trust_env=False) as client:
         status = enrich_dependencies(result, client, max_findings, snapshot)
     if status is not result:

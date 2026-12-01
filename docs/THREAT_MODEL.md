@@ -209,3 +209,17 @@ not confidentiality).
 Update this document when adding: private repository access, GitHub App
 webhooks, PR comments, new analyzers, new external services, or any change to
 authentication.
+
+## Account approval threats
+
+- **T-WEB-12 (administrator takeover).** Only the operator CLI grants the
+  admin role. Operator promotion revokes current sessions. Review enforces
+  the admin role, session-bound CSRF and a dedicated per-admin rate limit.
+  An administrator with a valid session can approve new accounts. Review
+  actions are recorded with the actor and subject in an append-only
+  application history.
+- **T-WEB-13 (notification enumeration).** The API scopes notification
+  queries by the current recipient and returns the same 404 for missing and
+  foreign IDs. Only administrators can list applicants. Mail contains a
+  generic message and a configured link. Login returns status-specific
+  errors only after password verification.

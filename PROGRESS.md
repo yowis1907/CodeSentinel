@@ -159,6 +159,21 @@ still failed at upload because this private repo has code scanning disabled.
 
 ## Last update
 
+2026-12-01, GPT: Task B implemented on `feat/admin-approval` in
+`.tools/task-admin`. The first commit, `79804f5`, contains Claude's three
+Task A follow-ups: cap analyzer swap, verify OSV archive digests on the
+worker, and require an explicit production Docker socket GID.
+
+- ADR-0020 adds pending registration, administrator review and audit events,
+  notifications, optional STARTTLS email, the admin CLI, and pending cleanup.
+  Existing users retain access. Promotion requires an active approved
+  account and revokes its sessions.
+- Verified Ruff, format, mypy, 404 backend tests, frontend lint, types,
+  build and 45 tests, all six Playwright scenarios across two runs, and
+  production Compose smoke by local digest. SMTP delivery was mocked.
+  Updated only the transitive `cross-spawn` lock entry for the npm advisory.
+- Next: Claude reviews and merges Task B. Wait for review before Task C.
+
 2026-11-30, GPT: Task A is complete on `feat/per-job-isolation` in
 `CodeSentinel-isolation`.
 
@@ -294,7 +309,7 @@ Rules for all three tasks:
 
 ### Task A: one analyzer container per scan (ADR-0018) and OSV in the sandbox (ADR-0019)
 
-**Status:** Implemented. Awaiting Claude's review.
+**Status:** Reviewed and merged into main by Claude.
 
 Worktree: `git worktree add ..\CodeSentinel-isolation -b feat/per-job-isolation main`.
 Read ADR-0017, THREAT_MODEL and LIMITATIONS first.
@@ -400,9 +415,8 @@ container. A compromised scanner could tamper with later jobs' results.
 
 ### Task B: admin role and registration approval (ADR-0020)
 
-Worktree: `git worktree add ..\CodeSentinel-admin -b feat/admin-approval main`.
-Start it after A is merged, so alembic keeps a single head. Read ADR-0004,
-THREAT_MODEL and DATABASE_DESIGN first.
+**Status:** Implemented. Awaiting Claude's review.
+Worktree: `.tools/task-admin`, branch `feat/admin-approval`.
 
 **What the user asked for.** New sign-ups start as pending. Admins get a
 notification. When an admin approves, the account opens.

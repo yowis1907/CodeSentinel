@@ -10,6 +10,7 @@ export type Assessment =
   | "analysis_incomplete";
 
 export interface User {
+  role: "user" | "admin";
   id: string;
   email: string;
   created_at: string;

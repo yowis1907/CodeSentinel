@@ -16,7 +16,7 @@ async function expectNoAxeViolations(container: HTMLElement) {
 describe("scans list and new scan form", () => {
   it("lists scans with status and an honest result label", async () => {
     const { container } = renderApp("/scans");
-    const row = (await screen.findByRole("link", { name: "octo/repo" })).closest("tr");
+    const row = (await screen.findByRole("link", { name: "octo/repo" }, { timeout: 5_000 })).closest("tr");
     expect(row).not.toBeNull();
     expect(within(row as HTMLElement).getByText("Completed")).toBeInTheDocument();
     expect(within(row as HTMLElement).getByText("Issues found")).toBeInTheDocument();

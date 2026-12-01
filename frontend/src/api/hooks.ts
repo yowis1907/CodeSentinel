@@ -47,7 +47,7 @@ export function useLogin() {
 export function useRegister() {
   return useMutation({
     mutationFn: (body: { email: string; password: string }) =>
-      api<User>("/auth/register", { method: "POST", body }),
+      api<{ status: "pending_approval" }>("/auth/register", { method: "POST", body }),
     meta: { auth: true },
   });
 }

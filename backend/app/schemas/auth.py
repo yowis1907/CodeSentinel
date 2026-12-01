@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -27,6 +28,11 @@ class UserOut(BaseModel):
     id: uuid.UUID
     email: str
     created_at: datetime
+    role: Literal["user", "admin"]
+
+
+class RegistrationAccepted(BaseModel):
+    status: Literal["pending_approval"] = "pending_approval"
 
 
 class PasswordChangeRequest(BaseModel):

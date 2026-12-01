@@ -41,7 +41,7 @@ Readiness; checks the database. `200 {"status": "ready"}` or
 ```json
 { "email": "alice@example.com", "password": "at least 12 characters" }
 ```
-- `201` → `{ "id": "uuid", "email": "alice@example.com", "created_at": "..." }`
+- `202` → `{"status":"pending_approval"}`. No session or cookies are issued.
 - `409` email already registered (case-insensitive)
 - `422` invalid email, password shorter than 12 or longer than 128 characters,
   or unknown fields
@@ -52,6 +52,26 @@ Same body as register.
   both `Secure` (configurable for local http), `SameSite=Lax`.
 - `401 {"detail": "Invalid email or password"}` — identical for unknown email,
   wrong password and inactive account.
+- `403` with `detail` set to `account_pending` or `account_rejected` after a valid password.
+- User objects from login and `/auth/me` include `role` (`user` or `admin`).
+
+### Account review
+
+- `GET /admin/registrations?status=pending&limit=25&offset=0` lists user
+  objects with `approval_status`. Status also accepts `approved` and
+  `rejected`. Limits range from 1 to 100.
+- `POST /admin/registrations/{id}/approve` and
+  `POST /admin/registrations/{id}/reject` return `204`. Reject requires
+  `{"reason":"..."}` with 1–500 nonblank characters after trimming.
+  Decisions require CSRF. Self-rejection returns `403`, a missing
+  registration returns `404`, and a previous decision returns `409`.
+- These endpoints return `401` without a session, `403` without the admin
+  role, and `429` with `Retry-After` when the review budget is exceeded.
+- `GET /notifications?limit=25&offset=0` returns
+  `{"items":[...],"unread_count":0}` for the current user. Each item has
+  `id`, `kind`, `subject_user_id`, `created_at` and nullable `read_at`.
+- `POST /notifications/{id}/read` requires CSRF and returns `204` even if
+  already read. Missing and other users' notifications return `404`.
 
 ### `POST /auth/logout`
 Requires session and CSRF header. Deletes the session server-side.

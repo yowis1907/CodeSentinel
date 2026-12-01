@@ -1,16 +1,19 @@
 """FastAPI application factory."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 
 from app import __version__
 from app.api.body_limit import RequestBodyLimit
 from app.api.v1 import router as v1_router
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
+from app.services.account_reviews import check_admin_availability
 
 SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
@@ -21,6 +24,12 @@ SECURITY_HEADERS = {
 }
 
 
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    await run_in_threadpool(check_admin_availability)
+    yield
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
@@ -28,6 +37,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(
         title="CodeSentinel API",
         version=__version__,
+        lifespan=lifespan,
         # Interactive docs only outside production.
         docs_url=None if settings.is_production else "/api/docs",
         redoc_url=None,

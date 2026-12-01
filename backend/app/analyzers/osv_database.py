@@ -1,5 +1,6 @@
 """Trusted snapshots of the OSV offline database."""
 
+import hashlib
 import json
 import re
 from dataclasses import dataclass
@@ -29,7 +30,7 @@ class Snapshot:
         return self.root / "osv-scalibr" / ecosystem / "all.zip"
 
 
-def read_snapshot(root: Path = ROOT) -> Snapshot | None:
+def read_snapshot(root: Path = ROOT, *, verify_hashes: bool = False) -> Snapshot | None:
     try:
         with (root / "metadata.json").open("rb") as stream:
             metadata = json.loads(stream.read(4097))
@@ -46,7 +47,13 @@ def read_snapshot(root: Path = ROOT) -> Snapshot | None:
             or not all(re.fullmatch(r"[a-f0-9]{64}", hashes[key]) for key in ecosystems)
         ):
             return None
-        return Snapshot(root / generation, built_at, ecosystems)
+        snapshot = Snapshot(root / generation, built_at, ecosystems)
+        if verify_hashes:
+            for ecosystem in ecosystems:
+                with snapshot.archive(ecosystem).open("rb") as archive:
+                    if hashlib.file_digest(archive, "sha256").hexdigest() != hashes[ecosystem]:
+                        return None
+        return snapshot
     except (OSError, ValueError, TypeError, KeyError):
         return None
 

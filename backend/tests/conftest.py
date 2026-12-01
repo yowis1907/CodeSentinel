@@ -155,12 +155,14 @@ def dispatcher() -> RecordingDispatcher:
 
 @pytest.fixture
 def app(
+    monkeypatch: pytest.MonkeyPatch,
     settings: Settings,
     db_session: Session,
     rate_limiter: RateLimiter,
     fake_github: FakeGitHub,
     dispatcher: RecordingDispatcher,
 ) -> FastAPI:
+    monkeypatch.setattr("app.main.check_admin_availability", lambda: None)
     application = create_app(settings)
     overrides = application.dependency_overrides
     overrides[get_settings] = lambda: settings

@@ -58,7 +58,11 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
     if (errors.email || errors.password) return;
     submitting.current = true;
     try {
-      if (isRegister) await register.mutateAsync({ email, password });
+      if (isRegister) {
+        await register.mutateAsync({ email, password });
+        navigate("/register/pending", { replace: true });
+        return;
+      }
       await login.mutateAsync({ email, password });
       navigate(safeNext(params.get("next")), { replace: true });
     } catch (error) {

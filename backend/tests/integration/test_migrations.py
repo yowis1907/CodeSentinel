@@ -1,6 +1,7 @@
 """Migrations apply, roll back and match the ORM models, on a dedicated database."""
 
 from collections.abc import Iterator
+from uuid import uuid4
 
 import pytest
 from alembic import command
@@ -37,6 +38,26 @@ def test_upgrade_downgrade_upgrade_roundtrip(scratch_db_url: str) -> None:
         assert tables == set()
         command.upgrade(cfg, "head")
         assert {"users", "sessions"} <= set(inspect(engine).get_table_names())
+    finally:
+        engine.dispose()
+
+
+def test_approval_migration_preserves_existing_access(scratch_db_url: str) -> None:
+    cfg = alembic_config(scratch_db_url)
+    command.upgrade(cfg, "e6cc07a8c3d9")
+    engine = create_engine(scratch_db_url)
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text("INSERT INTO users (id, email, password_hash) VALUES (:id, :email, :hash)"),
+                {"id": uuid4(), "email": "preexisting@example.com", "hash": "fixture"},
+            )
+        command.upgrade(cfg, "head")
+        with engine.connect() as connection:
+            assert connection.execute(text("SELECT role, approval_status FROM users")).one() == (
+                "user",
+                "approved",
+            )
     finally:
         engine.dispose()
 

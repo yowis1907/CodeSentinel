@@ -56,7 +56,7 @@ def test_registration_is_limited_per_ip(
 ) -> None:
     with_settings(app, settings, rate_limit_register_ip="1/60")
     body = {"email": "a@example.com", "password": PASSWORD}
-    assert client.post("/api/v1/auth/register", json=body).status_code == 201
+    assert client.post("/api/v1/auth/register", json=body).status_code == 202
     body["email"] = "b@example.com"
     assert client.post("/api/v1/auth/register", json=body).status_code == 429
 
