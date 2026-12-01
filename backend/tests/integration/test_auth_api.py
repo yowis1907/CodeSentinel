@@ -10,6 +10,7 @@ from app.api.deps import utcnow
 from app.core.config import Settings
 from app.models.user import User
 from app.models.user_session import UserSession
+from tests.integration.helpers import approve_fixture_account
 
 EMAIL = "alice@example.com"
 PASSWORD = "correct horse battery staple"
@@ -17,7 +18,8 @@ PASSWORD = "correct horse battery staple"
 
 def register(client: TestClient, email: str = EMAIL, password: str = PASSWORD) -> None:
     response = client.post("/api/v1/auth/register", json={"email": email, "password": password})
-    assert response.status_code == 201, response.text
+    assert response.status_code == 202, response.text
+    approve_fixture_account(client, email)
 
 
 def login(client: TestClient, email: str = EMAIL, password: str = PASSWORD) -> str:
@@ -33,12 +35,13 @@ def test_register_creates_user_with_hashed_password(
     client: TestClient, db_session: Session
 ) -> None:
     response = client.post("/api/v1/auth/register", json={"email": EMAIL, "password": PASSWORD})
-    assert response.status_code == 201
-    body = response.json()
-    assert body["email"] == EMAIL
-    assert set(body) == {"id", "email", "created_at"}  # never the hash
+    assert response.status_code == 202
+    assert response.json() == {"status": "pending_approval"}
+    assert not response.cookies
 
     user = db_session.scalars(select(User)).one()
+    assert user.approval_status == "pending"
+    assert user.role == "user"
     assert user.password_hash.startswith("$argon2id$")
     assert PASSWORD not in user.password_hash
 

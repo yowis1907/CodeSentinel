@@ -7,8 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Require administrator approval for self-service registrations. Add the
+  review console, account audit events and optional SMTP alerts (ADR-0020).
+
 ### Security
 
+- Disable additional analyzer swap, verify OSV snapshot archive digests in
+  the worker, and require an explicit Docker socket GID in production.
 - Run each scan in a separate networkless analyzer container with per-job
   workspace and results mounts (ADR-0018).
 - Run OSV-Scanner offline against a refreshed advisory snapshot and enrich

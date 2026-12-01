@@ -27,9 +27,9 @@ fix is implemented and tested.
   account exists. Avoiding this needs email verification (T-WEB-8, accepted
   for now).
 - No password reset or email verification.
-- Registration is open to anyone who can reach the UI. There is no admin role
-  or account approval. Restrict access at the TLS proxy for private use
-  ([Deployment](DEPLOYMENT.md#first-start)).
+- Anyone who can reach the UI can request access. New accounts require
+  administrator approval. Expired pending requests are deleted daily.
+  Email delivery is optional and best effort.
 - Behind a TLS proxy, per-IP limits need `CS_TRUSTED_PROXY_CIDRS`. Without
   it, all clients share the proxy's address.
 

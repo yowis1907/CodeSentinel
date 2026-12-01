@@ -5,7 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import AnyHttpUrl, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -71,6 +71,14 @@ class Settings(BaseSettings):
     rate_limit_login_ip: str = "20/300"
     rate_limit_login_account: str = "10/900"
     rate_limit_register_ip: str = "10/3600"
+    rate_limit_admin_review: str = "30/60"
+    pending_registration_ttl_days: int = Field(default=30, ge=1)
+    smtp_host: str | None = None
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_user: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_from: str | None = None
+    public_base_url: AnyHttpUrl = AnyHttpUrl("http://127.0.0.1:8080")
     rate_limit_scan_create_user: str = "20/3600"
     rate_limit_ai_review_user: str = "10/86400"
     rate_limit_finding_update_user: str = "60/60"
@@ -89,7 +97,7 @@ class Settings(BaseSettings):
     def ai_available(self) -> bool:
         return self.anthropic_api_key is not None
 
-    @field_validator("github_token", "anthropic_api_key", mode="before")
+    @field_validator("github_token", "anthropic_api_key", "smtp_password", mode="before")
     @classmethod
     def _empty_token_is_none(cls, value: object) -> object:
         # Compose passes an empty string when a variable is unset; that means "none".
@@ -97,6 +105,13 @@ class Settings(BaseSettings):
             return None
         if isinstance(value, SecretStr) and not value.get_secret_value().strip():
             return None
+        return value
+
+    @field_validator("public_base_url")
+    @classmethod
+    def _public_base_url_has_no_credentials(cls, value: AnyHttpUrl) -> AnyHttpUrl:
+        if value.username or value.password or value.query or value.fragment:
+            raise ValueError("public base URL must not include credentials, a query, or a fragment")
         return value
 
     @property

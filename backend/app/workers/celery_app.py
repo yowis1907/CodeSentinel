@@ -46,6 +46,11 @@ celery_app.conf.update(
     },
     worker_hijack_root_logger=False,
     beat_schedule={
+        "expire-pending-accounts": {
+            "task": "accounts.expire_pending",
+            "schedule": 86400.0,
+            "options": {"declare": []},
+        },
         "fail-stale-scans": {
             "task": "scans.fail_stale",
             "schedule": 300.0,
@@ -53,7 +58,7 @@ celery_app.conf.update(
             "options": {"declare": []},
         },
     },
-    imports=["app.workers.tasks"],
+    imports=["app.workers.tasks", "app.workers.account_tasks"],
 )
 
 configure_logging(settings.log_level)

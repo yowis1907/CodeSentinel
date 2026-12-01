@@ -43,7 +43,7 @@ describe("sign-in", () => {
       http.get(`${API}/auth/me`, () => HttpResponse.json({ detail: "Not authenticated" }, { status: 401 })),
       http.post(`${API}/auth/register`, () => {
         calls += 1;
-        return HttpResponse.json(user, { status: 201 });
+        return HttpResponse.json({ status: "pending_approval" }, { status: 202 });
       }),
     );
     renderApp("/register");
@@ -51,6 +51,32 @@ describe("sign-in", () => {
     expect(screen.getByLabelText("Email")).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByText("Use at least 12 characters.")).toBeInTheDocument();
     expect(calls).toBe(0);
+  });
+
+  it("shows pending approval after sign-up without calling login", async () => {
+    let logins = 0;
+    server.use(
+      http.post(`${API}/auth/register`, () => HttpResponse.json({ status: "pending_approval" }, { status: 202 })),
+      http.post(`${API}/auth/login`, () => { logins += 1; return HttpResponse.json(user); }),
+    );
+    renderApp("/register");
+    await userEvent.type(screen.getByLabelText("Email"), "alice@example.com");
+    await userEvent.type(screen.getByLabelText("Password"), "fixture-only password");
+    await userEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect(await screen.findByRole("heading", { name: "Awaiting admin approval" })).toBeInTheDocument();
+    expect(logins).toBe(0);
+  });
+
+  it.each([
+    ["account_pending", "Your account is awaiting admin approval."],
+    ["account_rejected", "Your access request was rejected."],
+  ])("explains %s when signing in", async (detail, message) => {
+    server.use(http.post(`${API}/auth/login`, () => HttpResponse.json({ detail }, { status: 403 })));
+    renderApp("/login");
+    await userEvent.type(screen.getByLabelText("Email"), "alice@example.com");
+    await userEvent.type(screen.getByLabelText("Password"), "fixture-only password");
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
   });
 
   it("explains wrong credentials without treating them as an expired session", async () => {

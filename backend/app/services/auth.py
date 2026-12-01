@@ -4,6 +4,7 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from kombu.exceptions import OperationalError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -17,6 +18,7 @@ from app.core.security import (
 )
 from app.models.user import User
 from app.models.user_session import UserSession
+from app.repositories import account_reviews
 from app.repositories import sessions as session_repo
 from app.repositories import users as user_repo
 
@@ -26,11 +28,24 @@ logger = logging.getLogger(__name__)
 LAST_SEEN_WRITE_INTERVAL = timedelta(minutes=5)
 
 
+def queue_registration_email() -> None:
+    from app.workers.account_tasks import email_admins
+
+    try:
+        email_admins.apply_async(queue="celery", declare=[], retry=False)
+    except (OperationalError, OSError):
+        logger.warning("Access request email could not be queued")
+
+
 class EmailAlreadyRegisteredError(Exception):
     pass
 
 
 class InvalidCredentialsError(Exception):
+    pass
+
+
+class AccountUnavailableError(Exception):
     pass
 
 
@@ -47,6 +62,7 @@ def register(db: Session, *, email: str, password: str) -> User:
         raise EmailAlreadyRegisteredError
     try:
         user = user_repo.create(db, email=email, password_hash=hash_password(password))
+        account_reviews.notify_admins(db, owner=user.id)
         db.commit()
     except IntegrityError as exc:  # concurrent registration with the same email
         db.rollback()
@@ -64,6 +80,9 @@ def login(
     if user is None or not password_ok or not user.is_active:
         logger.info("login failed")
         raise InvalidCredentialsError
+
+    if user.approval_status != "approved":
+        raise AccountUnavailableError(f"account_{user.approval_status}")
 
     if needs_rehash(user.password_hash):
         user.password_hash = hash_password(password)

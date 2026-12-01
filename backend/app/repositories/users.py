@@ -18,7 +18,9 @@ def get_by_email(db: Session, email: str, *, lock: bool = False) -> User | None:
 
 
 def get_active_by_id(db: Session, user_id: uuid.UUID) -> User | None:
-    stmt = select(User).where(User.id == user_id, User.is_active.is_(True))
+    stmt = select(User).where(
+        User.id == user_id, User.is_active.is_(True), User.approval_status == "approved"
+    )
     return db.scalars(stmt).one_or_none()
 
 

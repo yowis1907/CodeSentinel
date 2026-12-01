@@ -265,3 +265,27 @@ deployment:
 - Registration is open; there is no admin role or account approval.
 - One host only. No high availability, and Valkey state is not persisted.
 - The AI review was tested with a fake client, not against the live API.
+
+## Registration approval
+
+After migrations complete, create the first administrator from a trusted
+terminal. Keep the generated password in a password manager. To supply your
+own password, pipe it from a secure input source and use `-T`.
+
+```sh
+docker compose run --rm api python -m app.cli create-admin --email admin@example.com
+docker compose run --rm api python -m app.cli promote-admin --email operator@example.com
+```
+
+Use the same Compose files and project name as the running deployment.
+Promotion requires an active, approved account and revokes its sessions.
+The API logs a startup warning when there is no active administrator.
+Pending registrations expire after `CS_PENDING_REGISTRATION_TTL_DAYS` days
+(default 30).
+
+Set `CS_SMTP_HOST` and `CS_SMTP_FROM` to enable email. The worker requires
+STARTTLS and verifies the SMTP server's certificate. Set `CS_SMTP_PORT`
+(default 587) and, if the server requires authentication, `CS_SMTP_USER`
+and `CS_SMTP_PASSWORD`. Set `CS_PUBLIC_BASE_URL` to the public console
+origin. Allow the worker to reach the SMTP host and port. An email failure
+does not affect the registration or the in-app notification.

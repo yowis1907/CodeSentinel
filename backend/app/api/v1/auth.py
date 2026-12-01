@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response, status
 
 from app.api.deps import (
     AuthDep,
@@ -11,7 +11,13 @@ from app.api.deps import (
 )
 from app.core.config import Settings
 from app.core.rate_limit import hashed
-from app.schemas.auth import LoginRequest, PasswordChangeRequest, RegisterRequest, UserOut
+from app.schemas.auth import (
+    LoginRequest,
+    PasswordChangeRequest,
+    RegisterRequest,
+    RegistrationAccepted,
+    UserOut,
+)
 from app.services import auth as auth_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -39,20 +45,23 @@ def _clear_session_cookies(response: Response, settings: Settings) -> None:
         response.delete_cookie(name, path="/", secure=settings.cookie_secure, samesite="lax")
 
 
-@router.post("/register", status_code=status.HTTP_201_CREATED)
+@router.post("/register", status_code=status.HTTP_202_ACCEPTED)
 def register(
     body: RegisterRequest,
+    background: BackgroundTasks,
     request: Request,
     db: DbDep,
     settings: SettingsDep,
     limiter: RateLimiterDep,
-) -> UserOut:
+) -> RegistrationAccepted:
     enforce_rate_limit(limiter, "register-ip", client_ip(request), settings.rate_limit_register_ip)
     try:
-        user = auth_service.register(db, email=body.email, password=body.password)
+        auth_service.register(db, email=body.email, password=body.password)
     except auth_service.EmailAlreadyRegisteredError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, "Email is already registered") from exc
-    return UserOut.model_validate(user)
+    if settings.smtp_host and settings.smtp_from:
+        background.add_task(auth_service.queue_registration_email)
+    return RegistrationAccepted()
 
 
 @router.post("/login")
@@ -78,6 +87,8 @@ def login(
         )
     except auth_service.InvalidCredentialsError as exc:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, INVALID_CREDENTIALS) from exc
+    except auth_service.AccountUnavailableError as exc:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc)) from exc
     _set_session_cookies(response, settings, issued)
     return UserOut.model_validate(issued.user)
 

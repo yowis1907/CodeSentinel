@@ -52,7 +52,23 @@ erDiagram
 | email | text | `UNIQUE` on `lower(email)` |
 | password_hash | text | Argon2id |
 | is_active | boolean | default `true` |
+| role | varchar(10) | `user` or `admin`, default `user` |
+| approval_status | varchar(10) | `pending`, `approved` or `rejected`, default `pending` |
 | created_at, updated_at | timestamptz | |
+
+### notifications
+
+Each row has an ID, recipient and subject user foreign keys, kind, creation
+time and optional read time. The recipient and creation time index supports
+inbox pagination. The subject index supports marking related notifications
+read. Deleting an expired pending account cascades to its notifications.
+
+### account_review_events
+
+Each row records an ID, subject user, admin actor, action, optional reason
+(up to 500 characters), and creation time. Both user references are foreign
+keys. The application only inserts events. The migration sets all existing
+users to approved with role user.
 
 ### sessions
 | Column | Type | Notes |

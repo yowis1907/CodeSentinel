@@ -5,7 +5,7 @@ import type { Finding, FindingPage, Overview, Scan, User } from "../api/types";
 
 export const API = "http://localhost:3000/api/v1";
 
-export const user: User = { id: "u1", email: "alice@example.com", created_at: "2026-11-24T10:00:00Z" };
+export const user: User = { id: "u1", role: "user", email: "alice@example.com", created_at: "2026-11-24T10:00:00Z" };
 
 export function scan(overrides: Partial<Scan> = {}): Scan {
   return {
@@ -88,6 +88,7 @@ export function overview(scans: [Scan, ...Scan[]] = [scan()]): Overview {
 
 export const handlers = [
   http.get(`${API}/auth/me`, () => HttpResponse.json(user)),
+  http.get(`${API}/notifications`, () => HttpResponse.json({ items: [], unread_count: 0 })),
   http.get(`${API}/overview`, () => HttpResponse.json(overview())),
   http.get(`${API}/scans`, () => HttpResponse.json({ items: [scan()], total: 1, limit: 20, offset: 0 })),
   http.get(`${API}/scans/:id`, () => HttpResponse.json(scan())),

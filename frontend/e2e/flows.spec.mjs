@@ -25,25 +25,63 @@ test.beforeEach(async ({ context, baseURL }) => {
   ));
 });
 
+const adminEmail = `fixture-admin-${randomUUID()}@example.com`;
+
+test.beforeAll(() => {
+  docker(["exec", "-T", "api", "python", "-m", "app.cli", "create-admin", "--email", adminEmail], password + "\n");
+});
+
 async function fillAuth(page, email, button) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: button }).click();
-  await expect(page).toHaveURL(new URL("/", page.url()).href);
+  await expect(page).toHaveURL(new URL(button === "Create account" ? "/register/pending" : "/", page.url()).href);
 }
 
-async function register(page) {
+async function requestAccess(page) {
   const email = `fixture-${randomUUID()}@example.com`;
   await page.goto("/register");
   await fillAuth(page, email, "Create account");
+  return email;
+}
+
+async function signInAdmin(browser, page) {
+  const admin = await browser.newPage({ baseURL: new URL(page.url()).origin });
+  await admin.goto("/login");
+  await fillAuth(admin, adminEmail, "Sign in");
+  return admin;
+}
+
+async function register(page) {
+  const email = await requestAccess(page);
+  const admin = await signInAdmin(page.context().browser(), page);
+  try {
+    const accounts = await admin.request.get("/api/v1/admin/registrations");
+    await expect(accounts).toBeOK();
+    const account = (await accounts.json()).find((item) => item.email === email);
+    expect(account).toBeDefined();
+    const csrf = (await admin.context().cookies()).find((cookie) => cookie.name === "cs_csrf");
+    await expect(await admin.request.post(`/api/v1/admin/registrations/${account.id}/approve`, {
+      headers: { "X-CSRF-Token": csrf.value },
+    })).toBeOK();
+  } finally {
+    await admin.close();
+  }
+  await page.goto("/login");
+  await fillAuth(page, email, "Sign in");
   await page.getByRole("navigation", { name: "Main", exact: true }).getByRole("link", { name: "Scans" }).click();
   return email;
 }
 
 async function accessible(page) {
-  await page.evaluate(() => Promise.allSettled(document.getAnimations()
-    .filter((animation) => (animation.effect?.getComputedTiming().endTime ?? Infinity) < 1000)
-    .map((animation) => animation.finished)));
+  await page.bringToFront();
+  await page.evaluate(() => Promise.race([
+    Promise.allSettled(document.getAnimations()
+      .filter((animation) => animation.playState === "running" &&
+        (animation.effect?.getComputedTiming().endTime ?? Infinity) < 1000)
+      .map((animation) => animation.finished)),
+    new Promise((resolve) => setTimeout(resolve, 1000)),
+  ]));
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) }))).toEqual([]);
@@ -57,6 +95,38 @@ async function download(page, name) {
   expect(content.includes(fixtureToken), "fixture token in a download").toBe(false);
   return JSON.parse(content);
 }
+
+test("admin sees access notifications and approves or rejects registrations", async ({ page, browser }) => {
+  const approved = await requestAccess(page);
+  const admin = await signInAdmin(browser, page);
+  try {
+    await admin.getByLabel("Notifications").click();
+    await expect(admin.getByText("New access request").first()).toBeVisible();
+    await admin.getByRole("link", { name: "Access requests", exact: true }).last().click();
+    const approvedRow = admin.getByRole("listitem").filter({ hasText: approved });
+    await approvedRow.getByRole("button", { name: "Approve" }).click();
+    await admin.getByRole("button", { name: "Confirm approval" }).click();
+    await expect(admin.getByText("Access approved.")).toBeVisible();
+    await page.goto("/login");
+    await fillAuth(page, approved, "Sign in");
+
+    const rejected = await requestAccess(page);
+    await admin.reload();
+    const rejectedRow = admin.getByRole("listitem").filter({ hasText: rejected });
+    await rejectedRow.getByRole("button", { name: "Reject" }).click();
+    await expect(admin.getByRole("button", { name: "Confirm rejection" })).toBeDisabled();
+    await admin.getByLabel("Reason").fill("Fixture rejection");
+    await admin.getByRole("button", { name: "Confirm rejection" }).click();
+    await expect(admin.getByText("Access rejected.")).toBeVisible();
+    await page.goto("/login");
+    await page.getByLabel("Email").fill(rejected);
+    await page.getByLabel("Password", { exact: true }).fill(password);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByRole("alert")).toHaveText("Your access request was rejected.");
+  } finally {
+    await admin.close();
+  }
+});
 
 test("registers, signs out, and signs back in with accessible pages", async ({ page }) => {
   const email = await register(page);
