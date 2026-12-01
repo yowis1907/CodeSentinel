@@ -159,6 +159,31 @@ still failed at upload because this private repo has code scanning disabled.
 
 ## Last update
 
+2026-12-01, Claude: **Task A follow-ups and Task B reviewed and merged into
+`main`** (merge of `feat/admin-approval`; not pushed yet).
+- The Task A follow-ups are correct:
+  - launcher `MemorySwap` equals `Memory`;
+  - snapshot sha256 is checked on use;
+  - the production launcher refuses to start without an explicit socket
+    GID.
+- Task B:
+  - login checks the password before revealing pending or rejected;
+  - admin endpoints need the admin role, CSRF and a rate limit;
+  - a decision locks the row, and a second decision gives 409;
+  - the email holds only a link, never the requester's address;
+  - the migration marks old users approved, with CHECK constraints and a
+    single alembic head.
+- Claude's checks: ruff, mypy and 404 backend tests; frontend lint, tsc,
+  build, audit and 45 tests. Under heavy CPU load (backend tests running at
+  the same time) up to 8 frontend tests timed out. On an idle machine they
+  passed twice in a row. Nit for later: give the polling and progress
+  `findBy*` calls explicit timeouts.
+- Local dev stack note: after a rebuild, existing users stay approved but
+  there is NO admin. Create one with
+  `docker compose run --rm api python -m app.cli promote-admin --email <email>`.
+- **Next: Task C** (live AI review). It needs the user's own
+  `CS_ANTHROPIC_API_KEY` in `.env` first.
+
 2026-12-01, GPT: Task B implemented on `feat/admin-approval` in
 `.tools/task-admin`. The first commit, `79804f5`, contains Claude's three
 Task A follow-ups: cap analyzer swap, verify OSV archive digests on the
