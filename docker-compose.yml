@@ -167,6 +167,7 @@ services:
       CS_ENVIRONMENT: ${CS_ENVIRONMENT:-development}
       CS_REDIS_URL: redis://launcher:${CS_VALKEY_LAUNCHER_PASSWORD:-csDevLauncher}@valkey:6379/0
       CS_LAUNCHER_IMAGE: codesentinel-backend:dev
+      CS_DOCKER_SOCKET_GID: "${CS_DOCKER_SOCKET_GID:-}"
       CS_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:-codesentinel}
     group_add:
       - "${CS_DOCKER_SOCKET_GID:-0}"

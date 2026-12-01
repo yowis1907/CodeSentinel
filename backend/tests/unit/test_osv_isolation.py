@@ -1,3 +1,4 @@
+import hashlib
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -10,7 +11,7 @@ from pydantic import ValidationError
 from app.analyzers.dependency_payload import DependencyPayload
 from app.analyzers.isolated import ResultPayload
 from app.analyzers.models import AnalyzerResult, AnalyzerStatus
-from app.analyzers.osv_database import Snapshot
+from app.analyzers.osv_database import Snapshot, read_snapshot
 from app.analyzers.osv_enrichment import enrich_dependencies
 
 PACKAGE = {
@@ -67,6 +68,28 @@ def test_dependencies_only_allowed_for_osv() -> None:
     result["artifacts"] = {"database_date": datetime.now(UTC).isoformat()}
     with pytest.raises(ValidationError):
         ResultPayload.model_validate(result)
+
+
+def test_worker_rejects_modified_archive(tmp_path: Path) -> None:
+    generation = "a" * 32
+    snapshot = Snapshot(tmp_path / generation, datetime.now(UTC), ("PyPI",))
+    archive = snapshot.archive("PyPI")
+    archive.parent.mkdir(parents=True)
+    archive.write_bytes(b"original")
+    (tmp_path / "metadata.json").write_text(
+        json.dumps(
+            {
+                "generation": generation,
+                "built_at": snapshot.built_at.isoformat(),
+                "ecosystems": ["PyPI"],
+                "sha256": {"PyPI": hashlib.sha256(b"original").hexdigest()},
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert read_snapshot(tmp_path, verify_hashes=True) == snapshot
+    archive.write_bytes(b"modified")
+    assert read_snapshot(tmp_path, verify_hashes=True) is None
 
 
 @pytest.mark.parametrize("age", [None, 4])

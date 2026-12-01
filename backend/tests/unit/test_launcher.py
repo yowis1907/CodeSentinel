@@ -46,6 +46,7 @@ def test_fixed_container_spec() -> None:
         "NetworkMode": "none",
         "NanoCpus": 1_000_000_000,
         "Memory": 1024**3,
+        "MemorySwap": 1024**3,
         "PidsLimit": 128,
         "AutoRemove": False,
         "LogConfig": {"Type": "none"},

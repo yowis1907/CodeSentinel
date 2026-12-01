@@ -60,7 +60,7 @@ openssl rand -hex 32
 | `CS_VALKEY_LAUNCHER_PASSWORD` | Yes | — | Valkey `launcher` user |
 | `CS_VALKEY_BEAT_PASSWORD` | Yes | — | Valkey `beat` user |
 | `CS_DOCKER_SOCKET_PATH` | No | `/var/run/docker.sock` | Engine socket on the host |
-| `CS_DOCKER_SOCKET_GID` | Set if needed | `0` | Launcher supplementary group for socket access |
+| `CS_DOCKER_SOCKET_GID` | Yes | — | Launcher supplementary group. Run `stat -c %g /var/run/docker.sock` on the Docker host (use the configured socket path for rootless Docker). |
 | `CS_TRUSTED_PROXY_CIDRS` | Recommended | empty | Addresses or CIDRs of the TLS proxy, comma-separated |
 | `CS_GITHUB_TOKEN` | No | empty | GitHub token with **no scopes**; only raises API rate limits |
 | `CS_ANTHROPIC_API_KEY` | No | empty | Enables the opt-in AI review (ADR-0007, ADR-0014) |
