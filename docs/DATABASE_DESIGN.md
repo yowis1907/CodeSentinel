@@ -103,7 +103,7 @@ from the original plan is merged here; it was strictly one-to-one).
 | status | text | `queued, running, completed, partial, failed, cancelled` |
 | progress | smallint | 0–100 |
 | error_code | text | machine-readable, no user data |
-| ai_enabled | boolean | opt-in flag |
+| ai_enabled | boolean | Historical opt-in flag, false for new scans |
 | tool_versions | jsonb | `{"bandit": "x.y.z", ...}` |
 | coverage | jsonb | files analyzed/skipped, failed analyzers |
 | risk_score, security_score, secrets_score, dependency_score, quality_score | numeric(5,2) | null until finished |
@@ -214,7 +214,10 @@ and `next_safe_version`. Index on `vulnerability_id`.
 Phase 5 added `scope` (`runtime`, `development`, `unknown`; `CHECK`) to
 `dependencies`, used by the risk model (ADR-0013).
 
-### ai_reviews (Phase 5)
+### ai_reviews (historical)
+
+Retained for existing scans. New scans do not create rows in this table.
+
 | Column | Type | Notes |
 |--------|------|-------|
 | id | uuid PK | |
