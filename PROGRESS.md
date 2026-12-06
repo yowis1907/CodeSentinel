@@ -102,23 +102,20 @@ still failed at upload because this private repo has code scanning disabled.
   - `main` at `9db79f1`: CI (backend, frontend, Docker images, prod-like
     smoke), E2E and CodeQL all passed.
   - CodeQL reports 0 open alerts. Dependabot reports 0.
-  - GitHub secret scanning is disabled. The user may enable it.
+  - GitHub secret scanning, push protection and Dependabot are enabled
+    (2026-11-28, user's OK).
   - The fix that made CI pass: `docker-compose.prod.yml` repeats
     `build: !reset null` per service. Older Compose ignores `!reset` that
     comes through a merge key.
   - Not yet done: a live SARIF upload from a scanned repository
     ([GitHub code scanning](docs/GITHUB_CODE_SCANNING.md)).
-- **Tagging `v1.0.0` needs the user's explicit OK.** Do it only after main CI
-  is green. Do a dry run with `v1.0.0-rc.1` first, following
-  `docs/RELEASE_CHECKLIST.md`. Keyless signing writes the repository name to
-  the public Sigstore log, so confirm that with the user first. Neither
-  `release.yml` nor the release has run yet.
+- `v1.0.0-rc.1` and `v1.0.0` were tagged with the user's OK; `release.yml`
+  ran and cosign verification passed. Every new tag needs the user's OK.
 - All roadmap phases (0–9) are done. Ask the user before any new phase or
   bigger feature.
-- Possible later work (not approved):
-  - one analyzer container per job (closes the cross-job tampering risk);
-  - OSV inside the sandbox;
-  - an admin role or closed registration.
+- `v1.0.0` is released and signed. Tasks A and B (per-job analyzer
+  containers, OSV in the sandbox, admin approval) are merged; Task C (live
+  AI review) is next.
 
 ## Decisions (why)
 
@@ -158,6 +155,25 @@ still failed at upload because this private repo has code scanning disabled.
 - More limitations: `docs/LIMITATIONS.md`.
 
 ## Last update
+
+2026-12-06, Claude: **handoff. GPT now works alone.** The user's Claude
+plan ends, so from now on GPT owns architecture, security, review and
+merges (see `AGENTS.md` → Roles and Self-review).
+- Branch: `main`, pushed to origin with Task A, its follow-ups and Task B.
+  No uncommitted changes and nothing half-done.
+- Exact next step: **Task C** (below). Its precondition still holds: the
+  user must put `CS_ANTHROPIC_API_KEY` in `.env` themselves, and the live
+  calls cost money, so confirm with the user before running them. Since
+  Claude no longer reviews, GPT self-reviews Task C with the `AGENTS.md`
+  checklist, merges it into `main` with `--no-ff`, and pushes only with the
+  user's OK.
+- Open nits: give the frontend polling and progress `findBy*` calls explicit
+  timeouts (they time out under heavy CPU load). Old worktrees
+  `CodeSentinel-ui`, `-wiring`, `-rc1`, `-isolation` and `.tools/task-admin`
+  can be removed with `git worktree remove` once nothing in them is needed.
+- Claude's view of GPT's work so far: strong on clear specs; review kept
+  finding small polish issues (UX intent, defaults, limits). Without a second
+  reviewer, take the self-review seriously.
 
 2026-12-01, Claude: **Task A follow-ups and Task B reviewed and merged into
 `main`** (merge of `feat/admin-approval`; not pushed yet).
@@ -313,6 +329,10 @@ GPT" below. Also:
   `CodeSentinel-wiring`, `CodeSentinel-rc1`.
 
 ## Next for GPT: approved work after v1.0.0 (Claude's specs)
+
+> **Since 2026-12-06 Claude no longer reviews.** Where the rules below say
+> "Claude reviews/merges" or "wait for Claude", GPT self-reviews with the
+> `AGENTS.md` checklist and merges itself. Pushes still need the user's OK.
 
 The user approved these on 2026-11-30. GPT implements them and Claude
 reviews. Do them in order: **A, then B, then C**. Report after each one

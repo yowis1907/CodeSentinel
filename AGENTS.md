@@ -1,6 +1,7 @@
 # Agent instructions
 
-The user alternates between Claude Code and Codex (GPT) on this project.
+Codex (GPT) now runs this project alone. Claude Code built and reviewed it
+until 2026-12-06 and may come back for occasional reviews.
 `PROGRESS.md` is the shared memory between sessions.
 
 ## Handoff rules
@@ -22,11 +23,35 @@ The user alternates between Claude Code and Codex (GPT) on this project.
 - Chat in Turkish. Write code, comments, commits and docs in English.
 - Keep user-facing replies short and plain (caveman mode) unless the user turns it off.
 - The agent builds the project itself; don't switch to a teaching mode.
-- Roles: Claude (Claude Code) is the lead architect and has the final say on
-  architecture, security and quality. GPT (Codex) implements and follows
-  Claude's review prompts. If GPT disagrees, write the reason in
-  `PROGRESS.md` for Claude to decide; don't override.
+- Roles (since 2026-12-06): **GPT (Codex) works alone** and owns
+  architecture, security, quality, review and merges. Claude may return
+  later for occasional reviews; if so, Claude's review comments are input,
+  not orders, and GPT decides.
+- Make design decisions yourself. Stop and ask the user only for: a new
+  roadmap phase or a big feature, pushes, tags and releases, anything that
+  costs money (live API calls), and GitHub or account settings.
+- Record each significant decision and its reason in `PROGRESS.md`
+  (Decisions) and, if it shapes the architecture, in an ADR.
 - Ask the user before starting a new roadmap phase (README → Roadmap).
+
+## Self-review before merging (no second reviewer)
+
+Work on a branch. Before merging into `main` with `--no-ff`, read your own
+full diff (`git diff main...HEAD`) and check:
+
+- every check in **Commands** passes, plus `npm audit`, E2E and the
+  prod-compose smoke when Compose, the analyzers or the UI changed;
+- the security rules below hold; look for secrets, full tokens or repository
+  code in logs, errors, test ids and CI artifacts;
+- new endpoints: owner check (foreign resource → 404), CSRF on writes, rate
+  limits, bounded input sizes;
+- migrations: single alembic head, CHECK constraints written by hand,
+  `docs/DATABASE_DESIGN.md` updated;
+- tests cover failure and security cases, not only the happy path;
+- docs, `CHANGELOG.md` and the ADRs match what the code does.
+
+Write the result of this review in `PROGRESS.md`. Push only with the
+user's OK, then confirm that CI, E2E and CodeQL are green.
 
 ## Coding rules
 
