@@ -67,11 +67,6 @@ def create_scan(
     enforce_rate_limit(
         limiter, "scan-create", str(auth.user.id), settings.rate_limit_scan_create_user
     )
-    if body.ai_review and settings.ai_available:
-        # AI calls cost money per request: a separate, tighter limit.
-        enforce_rate_limit(
-            limiter, "ai-review", str(auth.user.id), settings.rate_limit_ai_review_user
-        )
     try:
         job = scan_service.create_scan(
             db,

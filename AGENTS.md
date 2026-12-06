@@ -1,7 +1,7 @@
 # Agent instructions
 
 Codex (GPT) now runs this project alone. Claude Code built and reviewed it
-until 2026-12-06 and may come back for occasional reviews.
+until 2026-12-06.
 `PROGRESS.md` is the shared memory between sessions.
 
 ## Handoff rules
@@ -24,9 +24,7 @@ until 2026-12-06 and may come back for occasional reviews.
 - Keep user-facing replies short and plain (caveman mode) unless the user turns it off.
 - The agent builds the project itself; don't switch to a teaching mode.
 - Roles (since 2026-12-06): **GPT (Codex) works alone** and owns
-  architecture, security, quality, review and merges. Claude may return
-  later for occasional reviews; if so, Claude's review comments are input,
-  not orders, and GPT decides.
+  architecture, security, quality, review and merges.
 - Make design decisions yourself. Stop and ask the user only for: a new
   roadmap phase or a big feature, pushes, tags and releases, anything that
   costs money (live API calls), and GitHub or account settings.

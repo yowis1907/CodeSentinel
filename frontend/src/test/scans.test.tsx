@@ -48,11 +48,11 @@ describe("scans list and new scan form", () => {
     );
     renderApp("/scans");
     await userEvent.type(await screen.findByLabelText("Public GitHub repository"), "https://github.com/octo/repo");
-    await userEvent.click(screen.getByRole("checkbox", { name: "Add an AI review" }));
+    expect(screen.queryByRole("checkbox", { name: "Add an AI review" })).not.toBeInTheDocument();
     await userEvent.dblClick(screen.getByRole("button", { name: /Start scan|Starting/ }));
     await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/scans/new1"));
     expect(calls).toBe(1);
-    expect(body).toEqual({ repository_url: "https://github.com/octo/repo", ai_review: true });
+    expect(body).toEqual({ repository_url: "https://github.com/octo/repo" });
   });
 
   it("shows API errors in plain language", async () => {
@@ -62,7 +62,7 @@ describe("scans list and new scan form", () => {
     renderApp("/scans");
     await userEvent.type(await screen.findByLabelText("Public GitHub repository"), "https://github.com/octo/repo");
     await userEvent.click(screen.getByRole("button", { name: "Start scan" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("AI review is not configured on this server");
+    expect(await screen.findByRole("alert")).toHaveTextContent("AI review is unavailable for new scans");
   });
 
   it("validates and sends an exact commit SHA", async () => {
@@ -83,7 +83,7 @@ describe("scans list and new scan form", () => {
     await userEvent.type(input, "B".repeat(40));
     await userEvent.click(screen.getByRole("button", { name: "Start scan" }));
     await waitFor(() => expect(requests).toEqual([{
-      repository_url: "https://github.com/octo/repo", ai_review: false, commit_sha: "b".repeat(40),
+      repository_url: "https://github.com/octo/repo", commit_sha: "b".repeat(40),
     }]));
   });
 });

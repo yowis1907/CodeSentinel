@@ -21,7 +21,6 @@ function NewScanForm() {
   const create = useCreateScan();
   const [url, setUrl] = useState("");
   const [commit, setCommit] = useState("");
-  const [aiReview, setAiReview] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [commitError, setCommitError] = useState(false);
   const submitting = useRef(false);
@@ -30,8 +29,6 @@ function NewScanForm() {
     urlErr: useId(),
     commit: useId(),
     commitHelp: useId(),
-    ai: useId(),
-    aiHelp: useId(),
   };
 
   async function onSubmit(event: FormEvent) {
@@ -54,7 +51,6 @@ function NewScanForm() {
     try {
       const scan = await create.mutateAsync({
         repository_url: value,
-        ai_review: aiReview,
         commit_sha: sha || undefined,
       });
       toast("Scan queued");
@@ -123,25 +119,6 @@ function NewScanForm() {
             : "Leave blank to scan the default branch."}
         </p>
       </details>
-      <div className="mt-4 flex items-start gap-2">
-        <input
-          id={ids.ai}
-          type="checkbox"
-          checked={aiReview}
-          onChange={(e) => setAiReview(e.target.checked)}
-          aria-describedby={ids.aiHelp}
-          className="mt-1 size-4"
-        />
-        <div>
-          <label htmlFor={ids.ai} className="text-sm font-medium">
-            Add an AI review
-          </label>
-          <p id={ids.aiHelp} className="text-sm text-muted">
-            Sends short, redacted excerpts of flagged code (never secrets) to Anthropic for explanations.
-            Suggestions are not verified and do not affect the risk score.
-          </p>
-        </div>
-      </div>
     </form>
   );
 }

@@ -63,8 +63,6 @@ openssl rand -hex 32
 | `CS_DOCKER_SOCKET_GID` | Yes | — | Launcher supplementary group. Run `stat -c %g /var/run/docker.sock` on the Docker host (use the configured socket path for rootless Docker). |
 | `CS_TRUSTED_PROXY_CIDRS` | Recommended | empty | Addresses or CIDRs of the TLS proxy, comma-separated |
 | `CS_GITHUB_TOKEN` | No | empty | GitHub token with **no scopes**; only raises API rate limits |
-| `CS_ANTHROPIC_API_KEY` | No | empty | Enables the opt-in AI review (ADR-0007, ADR-0014) |
-| `CS_AI_MODEL` | No | `claude-opus-5-5` | Model for the AI review |
 | `CS_LOG_LEVEL` | No | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
 
 The production override sets these values itself:
@@ -79,9 +77,7 @@ development defaults. Settings in `backend/app/core/config.py` such as scan
 limits and rate limits can be overridden with `CS_<NAME>`. Add them under the
 service's `environment` in a local override file.
 
-The AI review sends short, redacted code excerpts of flagged findings to
-Anthropic, only for scans where the user opts in. Secrets are never sent. Leave
-`CS_ANTHROPIC_API_KEY` empty to disable the review completely.
+AI review generation has been retired. Existing reviews remain available in historical scan reports.
 
 ## TLS reverse proxy
 
@@ -143,8 +139,6 @@ Session cookies are `Secure`, so the UI works only over HTTPS in production.
 - **Outbound, from `worker`:** `api.github.com` and `codeload.github.com`
   (tarballs), and `api.deps.dev` (license coordinates).
 - **Outbound, from `osv-db`:** `osv-vulnerabilities.storage.googleapis.com`.
-- **Outbound, from `worker`, only if the AI review is enabled:**
-  `api.anthropic.com`.
 - **`launcher`:** uses an internal network to reach Valkey. Only this service
   mounts the Docker socket.
 - **Analyzer job:** runs with networking disabled and the job's workspace,
@@ -264,7 +258,6 @@ deployment:
 - OSV-Scanner runs on the networked worker, not in the isolated analyzer.
 - Registration is open; there is no admin role or account approval.
 - One host only. No high availability, and Valkey state is not persisted.
-- The AI review was tested with a fake client, not against the live API.
 
 ## Registration approval
 

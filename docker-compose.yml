@@ -14,8 +14,6 @@ x-backend: &backend
     CS_COOKIE_SECURE: ${CS_COOKIE_SECURE:-false}
     CS_LOG_LEVEL: ${CS_LOG_LEVEL:-INFO}
     CS_GITHUB_TOKEN: ${CS_GITHUB_TOKEN:-}
-    # Opt-in AI review is unavailable unless this is set (ADR-0007, ADR-0014).
-    CS_ANTHROPIC_API_KEY: ${CS_ANTHROPIC_API_KEY:-}
     CS_WORKSPACE_ROOT: /workspaces
   read_only: true
   tmpfs:
