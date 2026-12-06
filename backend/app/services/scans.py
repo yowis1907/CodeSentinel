@@ -47,7 +47,7 @@ class UpstreamUnavailableError(Exception):
 
 
 class AiReviewUnavailableError(Exception):
-    """AI review was requested but no provider is configured on this server."""
+    """AI review generation has been retired."""
 
 
 def create_scan(
@@ -65,7 +65,7 @@ def create_scan(
         ref = parse_github_url(repository_url)
     except IngestionError as exc:
         raise InvalidRepositoryError(exc.code) from exc
-    if ai_review and not settings.ai_available:
+    if ai_review:
         raise AiReviewUnavailableError
 
     if scan_repo.count_active_for_user(db, user_id=user.id) >= settings.max_active_scans_per_user:
@@ -83,7 +83,6 @@ def create_scan(
         job = scan_repo.create(
             db, user_id=user.id, repository_id=repository.id, commit_sha=meta.commit_sha
         )
-        job.ai_enabled = ai_review
         db.commit()
     except IntegrityError as exc:  # partial unique index: same commit already active
         db.rollback()

@@ -103,17 +103,16 @@ slash) is accepted. The optional `commit_sha` field pins a specific public
 commit (40 lowercase hexadecimal characters) at a branch tip of the named
 repository or in its default branch history. If omitted, the current
 commit of the default branch is pinned.
-`ai_review` (default `false`) opts this scan into the AI review: short,
-redacted excerpts of flagged code are sent to the AI provider (ADR-0014).
+The legacy request field `ai_review` accepts `false` or omission. Sending
+`true` returns `422 ai_review_unavailable` (ADR-0021).
 
 - `202` → scan object (status `queued`)
 - `409 {"detail": "scan_already_active"}` — same user, repository and commit
 - `422 {"detail": "<code>"}` — `invalid_url`, `repository_not_found`,
   `repository_not_public`, `repository_too_large`, `commit_not_reachable`,
   `ai_review_unavailable`
-  (no AI provider configured on the server)
-- `429` — `too_many_active_scans` (default 2) or rate limited (AI-enabled scans
-  have an extra limit, default 10 per user per day)
+  (AI review generation has been retired)
+- `429` — `too_many_active_scans` (default 2) or rate limited
 - `503 {"detail": "upstream_unavailable"}` — GitHub or the job queue unavailable
 
 ### `GET /scans?limit=20&offset=0`

@@ -140,15 +140,7 @@ Tests marked `network` contact OSV and deps.dev; run without them with
 | Assessment never reports "no issues" when analysis was incomplete or partial | FR-RISK-2 |
 | A false positive marked after one scan lowers the next scan's score | FR-FND-4 |
 | Dependency scope from requirement file names, PEP 621 / PEP 735, transitive-of-dev-only projects | ADR-0013 |
-| Secrets, dependency and license findings are never sent to the AI; excerpts and replies are redacted | T-SEC-3 |
-| Data block delimited by a per-request random id; injected closing tags neutralized | T-AI-6 |
-| Invalid JSON, schema violations, unknown fields, over-long text, refusals and truncation discard the reply | T-AI-3 |
-| Reviews referencing unknown findings and observations outside the sent excerpts are dropped | T-AI-1 |
-| AI observations stored as `source = "ai"`, low confidence, never scored; AI errors never fail a scan | ADR-0007 |
-| AI opt-in rejected when no provider is configured; separate AI rate limit; AI review endpoint owner-only | T-AI-4, T-AI-5, T-WEB-1 |
-
-The AI tests use a fake client. A model's behaviour under prompt injection
-cannot be unit tested; the tests verify the controls that bound any reply.
+| Legacy AI review requests return 422; historical reviews and JSON exports are available to scan owners | ADR-0021, T-WEB-1 |
 
 ### Phase 6
 

@@ -6,7 +6,7 @@
 > asynchronous scans of public GitHub repositories with Bandit, Gitleaks, Ruff,
 > OSV-Scanner and Syft: normalized, redacted, deduplicated findings, a
 > dependency inventory with known vulnerabilities, licenses and scope, a
-> CycloneDX SBOM, a documented risk score and an opt-in AI review, through the
+> CycloneDX SBOM, and a documented risk score. Results are available through the
 > API and a web interface (scan list, live progress, findings, dependencies,
 > coverage, finding status updates, and JSON, SARIF and SBOM downloads).
 > The [GitHub Actions upload step](docs/GITHUB_CODE_SCANNING.md) publishes
@@ -121,7 +121,7 @@ See [docs/TESTING_STRATEGY.md](docs/TESTING_STRATEGY.md) and
 | 2 | Safe repository ingestion and background jobs | Done |
 | 3 | Core security analysis and normalized findings | Done |
 | 4 | Dependencies, OSV, SBOM, licenses | Done |
-| 5 | Risk scoring and opt-in AI review | Done |
+| 5 | Risk scoring | Done |
 | 6 | Frontend dashboard | Done |
 | 7 | Finding management, SARIF, GitHub Actions | Done |
 | 8 | Hardening and end-to-end testing | Done |

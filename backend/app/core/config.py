@@ -80,24 +80,11 @@ class Settings(BaseSettings):
     smtp_from: str | None = None
     public_base_url: AnyHttpUrl = AnyHttpUrl("http://127.0.0.1:8080")
     rate_limit_scan_create_user: str = "20/3600"
-    rate_limit_ai_review_user: str = "10/86400"
     rate_limit_finding_update_user: str = "60/60"
     rate_limit_download_user: str = "60/60"
     rate_limit_credential_change_user: str = "5/900"
 
-    # Opt-in AI review (ADR-0007). Disabled unless an API key is configured.
-    anthropic_api_key: SecretStr | None = None
-    ai_model: str = "claude-opus-5-5"
-    ai_effort: Literal["low", "medium", "high", "xhigh", "max"] = "high"
-    ai_max_findings: int = Field(default=12, ge=1, le=50)
-    ai_timeout_s: int = Field(default=300, ge=10)
-    ai_max_output_tokens: int = Field(default=16000, ge=1000, le=64000)
-
-    @property
-    def ai_available(self) -> bool:
-        return self.anthropic_api_key is not None
-
-    @field_validator("github_token", "anthropic_api_key", "smtp_password", mode="before")
+    @field_validator("github_token", "smtp_password", mode="before")
     @classmethod
     def _empty_token_is_none(cls, value: object) -> object:
         # Compose passes an empty string when a variable is unset; that means "none".

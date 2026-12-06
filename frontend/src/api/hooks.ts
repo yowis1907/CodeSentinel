@@ -84,7 +84,7 @@ export function useScans(offset: number, { limit = 20, q, status, sort }: {
 export function useCreateScan() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: { repository_url: string; ai_review: boolean; commit_sha?: string }) =>
+    mutationFn: (body: { repository_url: string; commit_sha?: string }) =>
       api<Scan>("/scans", { method: "POST", body }),
     onSuccess: () => Promise.all([
       client.invalidateQueries({ queryKey: ["scans"] }),

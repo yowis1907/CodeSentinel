@@ -152,14 +152,12 @@ constants and calibration: [ADR-0013](adr/0013-risk-scoring-model.md).
   (`no_issues_detected`, `no_issues_in_analyzed_files`, `analysis_incomplete`,
   `issues_detected`).
 
-## 7a. Opt-in AI review
+## 7a. Historical AI reviews
 
-Runs in the worker after the analyzers and before results are written, only
-for scans created with `ai_review: true`. See
-[ADR-0007](adr/0007-ai-analysis-boundary.md) (boundary) and
-[ADR-0014](adr/0014-ai-provider-claude.md) (implementation). Output is stored
-in `ai_reviews`; observations become `source = "ai"` findings that are never
-scored.
+The scan pipeline runs without a model provider. Earlier reviews in
+`ai_reviews` remain available to their scan owners in the console and JSON
+reports. Historical findings with `source = "ai"` remain excluded from risk
+scoring. See [ADR-0021](adr/0021-retire-ai-review.md).
 
 ## 8. External communication
 
@@ -169,7 +167,6 @@ scored.
 | `codeload.github.com` | Tarball download (redirect target) | Only allowed redirect host |
 | `osv-vulnerabilities.storage.googleapis.com` | Bulk offline advisory archives | Ecosystem only |
 | `api.deps.dev` | License data (worker) | Package names and versions only |
-| `api.anthropic.com` | Opt-in AI review (Claude) | Only when the user opts in and a key is configured; ≤ 12 redacted excerpts, never secret/dependency/license findings |
 
 ## 9. Deployment
 

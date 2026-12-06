@@ -60,7 +60,7 @@ const ERRORS: Record<string, string> = {
   scan_already_active: "This commit is already being scanned.",
   too_many_active_scans: "You already have the maximum number of scans running. Wait for one to finish.",
   upstream_unavailable: "GitHub or the job queue is unavailable right now. Try again in a minute.",
-  ai_review_unavailable: "AI review is not configured on this server. Start the scan without it.",
+  ai_review_unavailable: "AI review is unavailable for new scans.",
   "Invalid email or password": "The email or password is incorrect.",
   account_pending: "Your account is awaiting admin approval.",
   account_rejected: "Your access request was rejected.",

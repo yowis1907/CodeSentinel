@@ -1,6 +1,5 @@
 """Worker pipeline end-to-end against PostgreSQL, with GitHub faked at the HTTP layer."""
 
-import json
 from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import replace
@@ -11,7 +10,6 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.ai.client import AiResponse
 from app.analyzers.base import Analyzer, AnalyzerContext, AnalyzerOutputError
 from app.analyzers.isolated import result_path
 from app.analyzers.models import (
@@ -23,7 +21,6 @@ from app.analyzers.models import (
 from app.core.config import Settings
 from app.db.base import utcnow
 from app.ingestion.github import GitHubClient, RepoMetadata
-from app.models.ai_review import AiReview
 from app.models.finding import Finding, FindingStatusHistory, TrackedIssue
 from app.models.scan_job import ScanJob, ScanStatus
 from app.models.user import User
@@ -303,7 +300,7 @@ def test_isolated_failure_cleans_workspace(
         assert scan_runner.fail_stale_scans(db_session, settings) == 1
         assert job.status == ScanStatus.FAILED.value
     else:
-        scan_runner.finalize_isolated(factory(db_session), job.id, settings, None)
+        scan_runner.finalize_isolated(factory(db_session), job.id, settings)
         assert job.status == ScanStatus.PARTIAL.value
     assert not workspace.exists()
     assert not artifact.exists()
@@ -316,7 +313,7 @@ def test_isolated_worker_reingests_legacy_progress(
     job.progress = 60
     db_session.commit()
 
-    scan_runner.finalize_isolated(factory(db_session), job.id, settings, None)
+    scan_runner.finalize_isolated(factory(db_session), job.id, settings)
     assert job.status == ScanStatus.RUNNING.value
     with GitHubClient(settings, transport=fake_github.transport()) as github:
         assert scan_runner.ingest_isolated(
@@ -438,109 +435,3 @@ def test_false_positive_marked_earlier_lowers_the_next_score(
     assert first > 0
     assert float(second.risk_score or 0) == 0.0
     assert second.coverage["risk"]["excluded_findings"] == {"status_false_positive": 1}
-
-
-class FakeAi:
-    def __init__(self, reply: dict[str, object]) -> None:
-        self.reply = reply
-        self.calls = 0
-
-    def review(self, *, system: str, user: str) -> AiResponse:
-        self.calls += 1
-        return AiResponse(json.dumps(self.reply), "end_turn", "fake-model", 10, 5)
-
-
-def test_ai_review_is_stored_separately_and_never_scored(
-    db_session: Session, job: ScanJob, fake_github: FakeGitHub, settings: Settings
-) -> None:
-    job.ai_enabled = True
-    db_session.commit()
-    finding = nf("R1", path="src/app.py")
-    reply = {
-        "summary": "Summary.",
-        "finding_reviews": [
-            {
-                "ref": "F1",
-                "explanation": "e",
-                "false_positive_likelihood": "medium",
-                "suggested_fix": "f",
-            }
-        ],
-        "observations": [
-            {
-                "file_path": "src/app.py",
-                "line": 2,
-                "category": "security",
-                "title": "Possible issue",
-                "description": "d",
-            }
-        ],
-    }
-    ai = FakeAi(reply)
-    with GitHubClient(settings, transport=fake_github.transport()) as gh:
-        scan_runner.run_scan(
-            factory(db_session),
-            job.id,
-            github=gh,
-            settings=settings,
-            analyzers=[StaticAnalyzer("alpha", [finding])],
-            ai_client=ai,
-        )
-    db_session.refresh(job)
-
-    assert ai.calls == 1
-    review = db_session.scalars(select(AiReview).where(AiReview.scan_job_id == job.id)).one()
-    assert (review.status, review.model, review.findings_sent) == ("ok", "fake-model", 1)
-    scanner_finding = db_session.scalars(
-        select(Finding).where(Finding.scan_job_id == job.id, Finding.source == "scanner")
-    ).one()
-    assert review.reviews[0]["finding_id"] == str(scanner_finding.id)
-    ai_finding = db_session.scalars(
-        select(Finding).where(Finding.scan_job_id == job.id, Finding.source == "ai")
-    ).one()
-    assert ai_finding.tool == "ai-review" and ai_finding.confidence == "low"
-    # The AI observation is persisted but excluded from the score.
-    assert job.coverage["risk"]["excluded_findings"] == {"ai_suggestion": 1}
-    assert job.coverage["ai_review"]["status"] == "ok"
-    assert job.status == "completed"
-
-
-def test_ai_failure_never_fails_the_scan(
-    db_session: Session, job: ScanJob, fake_github: FakeGitHub, settings: Settings
-) -> None:
-    class Broken:
-        def review(self, *, system: str, user: str) -> AiResponse:
-            raise RuntimeError("boom")
-
-    job.ai_enabled = True
-    db_session.commit()
-    with GitHubClient(settings, transport=fake_github.transport()) as gh:
-        scan_runner.run_scan(
-            factory(db_session),
-            job.id,
-            github=gh,
-            settings=settings,
-            analyzers=[StaticAnalyzer("alpha", [nf("R1")])],
-            ai_client=Broken(),
-        )
-    db_session.refresh(job)
-    assert job.status == "completed"
-    assert job.coverage["ai_review"]["status"] == "error"
-
-
-def test_ai_not_requested_means_no_call(
-    db_session: Session, job: ScanJob, fake_github: FakeGitHub, settings: Settings
-) -> None:
-    ai = FakeAi({})
-    with GitHubClient(settings, transport=fake_github.transport()) as gh:
-        scan_runner.run_scan(
-            factory(db_session),
-            job.id,
-            github=gh,
-            settings=settings,
-            analyzers=[StaticAnalyzer("alpha", [nf("R1")])],
-            ai_client=ai,
-        )
-    db_session.refresh(job)
-    assert ai.calls == 0
-    assert "ai_review" not in job.coverage

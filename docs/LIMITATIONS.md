@@ -131,15 +131,10 @@ fix is implemented and tested.
 - Dependency scope is inferred from manifests; transitive packages of projects
   that have runtime dependencies are `unknown` and weighted at half.
 
-## AI
+## Historical AI reviews
 
-- AI suggestions can be wrong and are never treated as verified findings.
-- Prompt injection can influence AI text; it cannot change scores or verified
-  findings, and observations must point inside the excerpts that were sent.
-- The AI review was developed and tested against a fake model client. It has
-  **not been exercised against the live Claude API** in this environment
-  because no API key was available.
-- Only the highest-severity 12 eligible findings are reviewed per scan.
+Earlier versions could generate optional AI reviews. Existing reviews are
+unverified and excluded from the risk score. New scans run without AI review.
 
 ## Security status
 

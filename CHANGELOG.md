@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Require administrator approval for self-service registrations. Add the
   review console, account audit events and optional SMTP alerts (ADR-0020).
 
+### Removed
+
+- Retire AI review for new scans and remove the Anthropic SDK and configuration.
+  Historical reviews remain available to scan owners (ADR-0021).
+
 ### Security
 
 - Disable additional analyzer swap, verify OSV snapshot archive digests in

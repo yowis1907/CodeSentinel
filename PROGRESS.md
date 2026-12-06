@@ -4,11 +4,28 @@ Shared handoff notes for the agents working on this repository (Claude Code
 and Codex/GPT). Read this first; update it when a task is finished or a
 decision is made. Keep it short. Details live in `docs/` and `CHANGELOG.md`.
 
+**Last update:** 2026-12-06, Codex.
+
+**Current decision:** Codex owns project architecture, implementation and review.
+Claude Code no longer participates. The project will stop using Anthropic's
+Claude API. Task C is canceled. Existing uncommitted work in
+`test/live-ai-review` is retained for reference and must not be merged.
+New scans run without AI review. Historical reviews remain readable in the
+console and JSON exports. See ADR-0021.
+
+Codex self-review: checked the full diff, confirmed removal of the provider
+from runtime code, the dependency lock and Compose, and verified owner-only
+historical review access and JSON export. Local checks passed: Ruff, mypy,
+367 offline backend tests, frontend lint, 45 frontend tests, production build,
+six offline Playwright tests, and production Compose health, readiness and HSTS.
+The 17 network-marked backend tests were excluded. npm audit reported one
+low-severity advisory in the existing minimatch dependency.
+
 ## Project summary
 
 CodeSentinel scans public GitHub repositories (Python first) for security
 issues, secrets, vulnerable dependencies and quality problems. It produces a
-0–100 risk score, an SBOM and JSON reports, with an optional AI review.
+0–100 risk score, an SBOM and JSON reports.
 
 The backend is FastAPI with PostgreSQL (SQLAlchemy 2, Alembic) and Celery on
 Valkey. It runs Bandit, Gitleaks, Ruff, OSV-Scanner and Syft. The frontend is
@@ -114,8 +131,8 @@ still failed at upload because this private repo has code scanning disabled.
 - All roadmap phases (0–9) are done. Ask the user before any new phase or
   bigger feature.
 - `v1.0.0` is released and signed. Tasks A and B (per-job analyzer
-  containers, OSV in the sandbox, admin approval) are merged; Task C (live
-  AI review) is next.
+  containers, OSV in the sandbox, admin approval) are merged. Task C was
+  canceled in favor of retiring AI review generation (ADR-0021).
 
 ## Decisions (why)
 
@@ -557,7 +574,7 @@ notification. When an admin approves, the account opens.
 - DEPLOYMENT (first admin, SMTP);
 - CHANGELOG.
 
-### Task C: AI review against the live Claude API
+### Task C (canceled): AI review against the live Claude API
 
 Branch `test/live-ai-review` in its own worktree. Read ADR-0007, ADR-0014
 and `backend/app/ai/` first.

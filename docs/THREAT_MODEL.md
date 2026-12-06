@@ -1,5 +1,7 @@
 # Threat Model
 
+AI review generation was retired in ADR-0021. AI-related threats below describe historical report content and the retired integration.
+
 > Version 0.1 — written in Phase 0, before implementation. Each phase that adds
 > a security-sensitive feature updates this document in the same pull request.
 > This is a self-assessment, not an independent review.

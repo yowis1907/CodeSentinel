@@ -5,7 +5,6 @@ from kombu.exceptions import OperationalError
 from redis import Redis
 from redis.exceptions import RedisError
 
-from app.ai.client import AnthropicAiClient
 from app.core.config import get_settings
 from app.db.session import get_sessionmaker
 from app.ingestion.github import GitHubClient
@@ -21,7 +20,6 @@ RETRY_DELAY_S = 30
 @celery_app.task(bind=True, name="scans.run", max_retries=MAX_RETRIES)  # type: ignore[untyped-decorator]
 def run_scan_task(self: Task, job_id: str) -> None:
     settings = get_settings()
-    ai_client = AnthropicAiClient(settings) if settings.ai_available else None
     with GitHubClient(settings) as github:
         try:
             if settings.analyzer_mode == "isolated":
@@ -42,7 +40,6 @@ def run_scan_task(self: Task, job_id: str) -> None:
                 github=github,
                 settings=settings,
                 final_attempt=self.request.retries >= MAX_RETRIES,
-                ai_client=ai_client,
             )
         except (scan_runner.RetryScanError, OperationalError, RedisError) as exc:
             raise self.retry(exc=exc, countdown=RETRY_DELAY_S) from exc
@@ -51,8 +48,7 @@ def run_scan_task(self: Task, job_id: str) -> None:
 @celery_app.task(name=FINALIZE_TASK)  # type: ignore[untyped-decorator]
 def finalize_scan_task(job_id: str) -> None:
     settings = get_settings()
-    ai_client = AnthropicAiClient(settings) if settings.ai_available else None
-    scan_runner.finalize_isolated(get_sessionmaker(), UUID(job_id), settings, ai_client)
+    scan_runner.finalize_isolated(get_sessionmaker(), UUID(job_id), settings)
 
 
 @celery_app.task(name="scans.fail_stale")  # type: ignore[untyped-decorator]
